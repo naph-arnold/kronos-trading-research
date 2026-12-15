@@ -1,9 +1,9 @@
 {
-  "end_ms": 1797267600000,
+  "end_ms": 1797368400000,
   "interval": "1h",
-  "row_count": 1087,
+  "row_count": 1115,
   "schema_version": 1,
-  "sha256": "eb2a8b4d7ecb6e833cfa11900fdafd317082db173d90c3dd755ff1b402ecd0d7",
+  "sha256": "5f0c06e27ba60cea9953b66fa565d92db2469f20b950d02c617b6888f1d9392c",
   "source": "binance_spot",
   "start_ms": 1793354400000,
   "symbol": "BTCUSDT"
