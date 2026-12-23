@@ -73,10 +73,10 @@ def test_m5_mss_needs_confirmed_swing_body_displacement_and_in_range_close():
     state.sweep_side, state.sweep_extreme = "long", D("3988")
     base = start + timedelta(minutes=60)
     vals = [(4000,4002,3999,4001),(4001,4003,4000,4002),
-            (4002,4005,4001,4003),(4003,4004,4001,4002)]
+            (4002,4007,4001,4003),(4003,4004,4001,4002),(4002,4005,4001,4003)]
     for i, values in enumerate(vals):
         s._process_m5(state, b("5m", base + timedelta(minutes=5*i), *values))
-    s._process_m5(state, b("5m", base + timedelta(minutes=20), 4003,4008,4002,4007))
+    s._process_m5(state, b("5m", base + timedelta(minutes=25), 4004,4008,4003,4008))
     assert state.mss_confirmed and state.mss_level == D("4005")
 
 def test_ambiguous_two_sided_or_sweep_invalidates_session():
