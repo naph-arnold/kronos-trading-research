@@ -10,7 +10,6 @@ import argparse
 import json
 import os
 import statistics
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
