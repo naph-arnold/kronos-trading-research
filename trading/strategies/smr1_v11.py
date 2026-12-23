@@ -72,6 +72,9 @@ class _Session:
     or_high: Decimal | None = None
     or_low: Decimal | None = None
     or_bars_count: int = 0
+    last_m1_close: datetime | None = None
+    confirmed_swing_high: Decimal | None = None
+    confirmed_swing_low: Decimal | None = None
     m1_bars: list[Bar] = field(default_factory=list)
     m5_bars: list[Bar] = field(default_factory=list)
     sweep_side: str | None = None
@@ -138,16 +141,18 @@ class SMR1V11:
         if self._last_m1 is not None and m1.close_time <= self._last_m1:
             return None
         state = self._state(m1.close_time - timedelta(microseconds=1))
-        if self._last_m1 is not None and m1.open_time != self._last_m1:
-            if state is not None:
-                state.m1_bars.clear()
-                state.fvg = None
-                state.invalidated = True
         self._last_m1 = m1.close_time
 
         signal = None
         if state is not None and not state.invalidated and not state.traded:
-            if m1.close_time <= state.or_end:
+            if state.last_m1_close is not None and m1.open_time != state.last_m1_close:
+                state.m1_bars.clear()
+                state.fvg = None
+                state.invalidated = True
+            state.last_m1_close = m1.close_time
+            if state.invalidated:
+                pass
+            elif m1.close_time <= state.or_end:
                 expected_open = state.start + timedelta(minutes=state.or_bars_count)
                 if m1.open_time != expected_open:
                     state.invalidated = True
@@ -201,24 +206,25 @@ class SMR1V11:
         # Confirm the pivot using bars that closed BEFORE the current break candle.
         # The break candle must never be counted as a right-side pivot-confirmation bar.
         prior = state.m5_bars[:-1]
-        if len(prior) < width:
-            return
-        pivot_index = len(prior) - right - 1
-        pivot = prior[pivot_index]
-        others = prior[pivot_index - left:pivot_index] + prior[pivot_index + 1:pivot_index + right + 1]
-        swing_high = pivot.high if all(pivot.high > x.high for x in others) else None
-        swing_low = pivot.low if all(pivot.low < x.low for x in others) else None
+        if len(prior) >= width:
+            pivot_index = len(prior) - right - 1
+            pivot = prior[pivot_index]
+            others = prior[pivot_index - left:pivot_index] + prior[pivot_index + 1:pivot_index + right + 1]
+            if all(pivot.high > x.high for x in others):
+                state.confirmed_swing_high = pivot.high
+            if all(pivot.low < x.low for x in others):
+                state.confirmed_swing_low = pivot.low
         inside = state.or_low < bar.close < state.or_high
-        if state.sweep_side == "long" and swing_high is not None and bar.close > swing_high:
+        if state.sweep_side == "long" and state.confirmed_swing_high is not None and bar.close > state.confirmed_swing_high:
             if not inside or bar.close <= bar.open:
                 state.invalidated = True
             else:
-                state.mss_confirmed, state.mss_level = True, swing_high
-        elif state.sweep_side == "short" and swing_low is not None and bar.close < swing_low:
+                state.mss_confirmed, state.mss_level = True, state.confirmed_swing_high
+        elif state.sweep_side == "short" and state.confirmed_swing_low is not None and bar.close < state.confirmed_swing_low:
             if not inside or bar.close >= bar.open:
                 state.invalidated = True
             else:
-                state.mss_confirmed, state.mss_level = True, swing_low
+                state.mss_confirmed, state.mss_level = True, state.confirmed_swing_low
 
     def _process_m1(self, state: _Session, bar: Bar) -> SMR1V11Signal | None:
         if not state.mss_confirmed:
