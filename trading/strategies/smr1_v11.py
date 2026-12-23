@@ -328,7 +328,13 @@ class SMR1V11Shadow:
             side = Side.LONG if long else Side.SHORT
             entry = self._round_price(candidate.entry, self.tick, up=not long)
             stop = self._round_price(candidate.stop, self.tick, up=not long)
-            target = self._round_price(candidate.target, self.tick, up=not long)
+            risk = entry - stop if long else stop - entry
+            if risk <= 0:
+                continue
+            target_raw = entry + self.params.reward_to_risk * risk if long else (
+                entry - self.params.reward_to_risk * risk)
+            # Round the target away from entry so tick snapping cannot reduce the 2.3R floor.
+            target = self._round_price(target_raw, self.tick, up=long)
             if (long and not stop < entry < target) or (not long and not target < entry < stop):
                 continue
             self.signals_emitted += 1
