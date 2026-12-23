@@ -65,6 +65,23 @@ def test_missing_m1_data_invalidates_session_fail_closed():
     state = s._state(gap.close_time - timedelta(microseconds=1))
     assert state.invalidated
 
+
+def test_incomplete_opening_range_fails_closed():
+    s = SMR1V11()
+    start = datetime(2026, 12, 1, 13, tzinfo=UTC)
+    s.update(m1=b("1m", start + timedelta(minutes=1), 4000,4001,3999,4000))
+    state = s._state(start + timedelta(minutes=2))
+    assert state.invalidated
+
+def test_one_sided_or_sweep_must_reclaim_inside_range():
+    s = SMR1V11()
+    start = datetime(2026, 12, 1, 13, tzinfo=UTC)
+    state = s._state(start + timedelta(minutes=65))
+    state.or_low, state.or_high = D("3990"), D("4010")
+    sweep = b("5m", start + timedelta(minutes=60), 4005,4012,4002,4007)
+    s._process_m5(state, sweep)
+    assert state.sweep_side == "short" and state.sweep_extreme == D("4012")
+
 def test_m5_mss_needs_confirmed_swing_body_displacement_and_in_range_close():
     s = SMR1V11()
     start = datetime(2026, 12, 1, 13, tzinfo=UTC)
