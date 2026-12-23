@@ -158,6 +158,9 @@ class SMR1SessionExecution:
         state = self._state_for(bar.close_time - timedelta(microseconds=1))
         if state is None or state.traded:
             return None
+        day_key = state.start.astimezone(NY).strftime("%Y-%m-%d")
+        if self._day_trades.get(day_key, 0) >= 2:
+            return None
         if state.bars and bar.open_time != state.bars[-1].close_time:
             # Reset local swing context across missing M1 data; never bridge a gap.
             state.bars.clear()
@@ -201,8 +204,7 @@ class SMR1SessionExecution:
                         state.pending = None
                         return None
                     state.traded = True
-                    day = state.start.astimezone(NY).strftime("%Y-%m-%d")
-                    self._day_trades[day] = self._day_trades.get(day, 0) + 1
+                    self._day_trades[day_key] = self._day_trades.get(day_key, 0) + 1
                     return ExecutionSignal(
                         state.session, pending.side, bar.close_time, entry, stop,
                         liquidity_target, state.or_high, state.or_low, pending.level,
