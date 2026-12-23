@@ -63,7 +63,7 @@ def _session_vwap(frame: Frame, session_keys: np.ndarray) -> np.ndarray:
 
 
 def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_keys: np.ndarray) -> pd.DataFrame:
-    """Emit M5 candidates only after sweep -> displacement/BOS/CHOCH -> later confirmed zone retest.
+    """Emit M5 candidates only after sweep -> later displacement/BOS/CHOCH -> later confirmed zone retest.
 
     H4/M15 alignment is causal through close-time alignment. The session key array must be created by a
     DST-aware caller using the intended session calendar; this module intentionally does not guess sessions.
@@ -95,10 +95,11 @@ def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_k
         if side == -1 and not p.allow_short:
             continue
         pending = None
+        swept_state = None
         for i in range(p.sweep_lookback, len(f5)):
             if not np.isfinite(a[i]) or not np.isfinite(vwap[i]):
                 continue
-            bias = int(d4[np.searchsorted(f5.close_ns, f5.close_ns[i], side="right") - 1])
+            bias = int(d4[i])
             confirm = int(m15[i])
             if pending is not None:
                 age = i - pending["break_i"]
@@ -126,14 +127,20 @@ def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_k
             if pending is not None:
                 continue
             if bias != side or confirm != side:
+                swept_state = None
                 continue
-            # Liquidity sweep and close reclaim.
-            swept = (lo[i] < prior_lo[i] and c[i] > prior_lo[i]) if side == 1 else (h[i] > prior_hi[i] and c[i] < prior_hi[i])
-            if not swept:
+            # Record a liquidity sweep and reclaim. The displacement/BOS must occur later.
+            if swept_state is None:
+                swept = (lo[i] < prior_lo[i] and c[i] > prior_lo[i]) if side == 1 else (h[i] > prior_hi[i] and c[i] < prior_hi[i])
+                if swept:
+                    swept_state = {"sweep_i": i,
+                                   "sweep_level": float(prior_lo[i] if side == 1 else prior_hi[i]),
+                                   "sweep_extreme": float(lo[i] if side == 1 else h[i])}
                 continue
-            # Next eligible displacement candle must body-close beyond previous local structure.
-            # This bar may also be the sweep bar, but is never itself an entry.
-            if not displacement[i]:
+            if i - swept_state["sweep_i"] > p.max_retest_bars:
+                swept_state = None
+                continue
+            if i <= swept_state["sweep_i"] or not displacement[i]:
                 continue
             broke = c[i] > prior_hi[i] if side == 1 else c[i] < prior_lo[i]
             if not broke:
@@ -153,7 +160,8 @@ def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_k
                 zone = (lo[j], h[j])
                 zone_type = "OB"
             pending = {"break_i": i, "zone": (float(min(zone)), float(max(zone))),
-                       "sweep_level": float(prior_lo[i] if side == 1 else prior_hi[i]),
-                       "sweep_extreme": float(lo[i] if side == 1 else h[i]),
+                       "sweep_level": swept_state["sweep_level"],
+                       "sweep_extreme": swept_state["sweep_extreme"],
                        "break_type": "BOS_OR_CHOCH", "zone_type": zone_type}
+            swept_state = None
     return pd.DataFrame(rows, columns=COLUMNS).sort_values("time_ns", kind="stable").reset_index(drop=True) if rows else pd.DataFrame(columns=COLUMNS)
