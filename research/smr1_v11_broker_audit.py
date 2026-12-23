@@ -35,9 +35,9 @@ def percentile(values: list[float], q: float) -> float | None:
 def session_name(moment: datetime) -> str | None:
     local = moment.astimezone(ZoneInfo("America/New_York"))
     minute = local.hour * 60 + local.minute
-    if 19 * 60 <= minute < 24 * 60 or 0 <= minute < 60:
+    if 19 * 60 <= minute < 22 * 60:
         return "tokyo"
-    if 8 * 60 <= minute < 16 * 60:
+    if 8 * 60 <= minute < 11 * 60:
         return "newyork"
     return None
 
@@ -77,6 +77,8 @@ def main() -> int:
         report["account"] = {"is_demo": True, "server": connected.get("server"),
                              "currency": connected.get("currency")}
         report["instrument"] = info.to_record()
+        raw_symbol = mt5.symbol_info(name)
+        raw_symbol = raw_symbol._asdict() if hasattr(raw_symbol, "_asdict") else dict(raw_symbol)
         report["commission_evidence"] = commission_evidence(conn, name)
 
         now = datetime.now(timezone.utc)
@@ -118,19 +120,19 @@ def main() -> int:
                     "mean": statistics.fmean(values) if values else None}
         report["tick_spreads_price_units"] = {
             "period_days": args.tick_days, "all": spread_summary(all_spreads),
-            "tokyo_new_york_time": spread_summary(by_session["tokyo"]),
-            "new_york": spread_summary(by_session["newyork"]),
+            "tokyo_19_to_22_new_york": spread_summary(by_session["tokyo"]),
+            "new_york_08_to_11_new_york": spread_summary(by_session["newyork"]),
         }
         try:
             report["server_clock"] = conn.verify_server_time(name)
         except Exception as exc:
             report["server_clock"] = {"verified": False, "error": f"{type(exc).__name__}: {exc}"}
         report["swap"] = {
-            "mode": info.fields.get("swap_mode"),
-            "long": info.fields.get("swap_long"),
-            "short": info.fields.get("swap_short"),
-            "triple_rollover_day": info.fields.get("swap_rollover3days"),
-            "note": "MT5 symbol values are broker-reported; verify units and actual rollover booking with Exness.",
+            "mode": raw_symbol.get("swap_mode"),
+            "long": raw_symbol.get("swap_long"),
+            "short": raw_symbol.get("swap_short"),
+            "triple_rollover_day": raw_symbol.get("swap_rollover3days"),
+            "note": "MT5 symbol values are broker-reported; verify units and actual rollover booking with Exness. Tick-spread windows are the configured 3-hour Tokyo (19:00-22:00 New York) and New York (08:00-11:00 New York) strategy windows.",
         }
         report["read_only_guarantee"] = (
             "The connector exposes an allowlist of read-only MT5 functions; no order-send or "
