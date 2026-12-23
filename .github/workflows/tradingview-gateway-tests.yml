@@ -1,0 +1,26 @@
+name: TradingView gateway tests
+
+on:
+  pull_request:
+    paths:
+      - 'integrations/tradingview/**'
+      - 'tests/test_tradingview_gateway.py'
+      - '.github/workflows/tradingview-gateway-tests.yml'
+  push:
+    branches:
+      - integration/tradingview-smc-vwap-paper
+
+jobs:
+  gateway-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: integrations/tradingview/requirements.txt
+      - name: Install gateway dependencies
+        run: python -m pip install -r integrations/tradingview/requirements.txt
+      - name: Run gateway tests
+        run: python -m pytest -q tests/test_tradingview_gateway.py
