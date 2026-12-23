@@ -71,6 +71,7 @@ class _Session:
     execution_end: datetime
     or_high: Decimal | None = None
     or_low: Decimal | None = None
+    or_bars_count: int = 0
     m1_bars: list[Bar] = field(default_factory=list)
     m5_bars: list[Bar] = field(default_factory=list)
     sweep_side: str | None = None
@@ -147,10 +148,18 @@ class SMR1V11:
         signal = None
         if state is not None and not state.invalidated and not state.traded:
             if m1.close_time <= state.or_end:
-                state.or_high = m1.high if state.or_high is None else max(state.or_high, m1.high)
-                state.or_low = m1.low if state.or_low is None else min(state.or_low, m1.low)
-            elif m1.close_time <= state.execution_end and state.or_high is not None and state.or_low is not None:
-                signal = self._process_m1(state, m1)
+                expected_open = state.start + timedelta(minutes=state.or_bars_count)
+                if m1.open_time != expected_open:
+                    state.invalidated = True
+                else:
+                    state.or_high = m1.high if state.or_high is None else max(state.or_high, m1.high)
+                    state.or_low = m1.low if state.or_low is None else min(state.or_low, m1.low)
+                    state.or_bars_count += 1
+            elif m1.close_time <= state.execution_end:
+                if state.or_bars_count != self.params.opening_range_minutes:
+                    state.invalidated = True
+                elif state.or_high is not None and state.or_low is not None:
+                    signal = self._process_m1(state, m1)
 
         if m5_closed is not None:
             m5_closed.validate()
@@ -236,6 +245,7 @@ class SMR1V11:
         zone.age += 1
         if zone.age > self.params.m1_fvg_expiry_bars:
             state.fvg = None
+            state.invalidated = True
             return None
         touched = bar.low <= zone.high and bar.high >= zone.low
         directional = (zone.side == "long" and bar.close > zone.high and bar.close > bar.open) or (
