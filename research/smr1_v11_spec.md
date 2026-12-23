@@ -38,3 +38,35 @@ tick-based simulated fills, persistence, stops/targets and circuit breakers.
 5. Demo forward test for 8–12 weeks with no live order routing.
 6. Report expectancy in R, profit factor, win rate, average win/loss, drawdown, costs,
    session breakdown and confidence intervals. Do not claim profitability before evidence.
+
+## Dedicated M1 demo shadow runner
+
+The dedicated runner is `research/smr1_v11_shadow.py`; it does not use the M15
+Phase 2D runner. It requests closed M1 bars and ticks through the existing
+`Mt5ReadOnlyConnector`, configures `ShadowEngine(interval="1m")`, and uses the
+same central risk engine and persistent shadow store.
+
+On the Windows machine with the MT5 demo terminal installed:
+
+```powershell
+$env:EXECUTION_MODE = "demo"
+# Optional when the terminal is not already logged into the demo account:
+$env:MT5_DEMO_LOGIN = "<demo-login>"
+$env:MT5_DEMO_PASSWORD = "<demo-password>"
+$env:MT5_DEMO_SERVER = "<demo-server>"
+python -m research.smr1_v11_shadow --once
+```
+
+After reviewing the one-poll status and local state, run the supervised process
+without `--once`. Create `state/smr1_v11_shadow/STOP` for graceful shutdown;
+create `state/smr1_v11_shadow/KILL` to block new simulated entries. The runner
+refuses a non-demo account, any pre-existing live positions/orders, unsafe
+execution configuration, or non-M1 engine settings. It records a baseline and
+trips the circuit breaker if the account balance, live positions, or live orders
+change during the test. It does not place or modify broker orders.
+
+The runner is implemented and CI-tested, but it has **not** been started against
+the user's Windows MT5 terminal. Before treating it as an active forward test,
+verify the broker's XAUUSD M1 history, symbol specification, spread, commission,
+swap and session profile on that terminal. New entries fail closed until the
+session calendar is broker-verified and CPI/NFP calendar coverage is available.
