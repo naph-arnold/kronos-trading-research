@@ -1,0 +1,70 @@
+{
+  "strategy_id": "XAUUSD_H4_M15_M5_SMC_VWAP",
+  "version": "0.1.0",
+  "market": "XAUUSD",
+  "mode": "research_paper_only",
+  "timeframes": {
+    "bias": "4h",
+    "confirmation": "15m",
+    "execution": "5m"
+  },
+  "required_confluence": {
+    "h4_directional_bias": true,
+    "m15_structure_confirmation": true,
+    "m5_liquidity_sweep": true,
+    "m5_body_close_structure_break": true,
+    "m5_displacement": true,
+    "m5_displacement_created_fvg_or_ob_retest": true,
+    "session_vwap_filter": true
+  },
+  "structure": {
+    "swing_confirmation_bars": 2,
+    "break_type": [
+      "BOS",
+      "CHOCH"
+    ],
+    "wick_only_break_valid": false
+  },
+  "liquidity_sweep": {
+    "require_close_back_through_level": true
+  },
+  "displacement": {
+    "min_body_fraction": 0.6,
+    "min_range_atr_multiple": 1
+  },
+  "fvg": {
+    "enabled": true,
+    "min_gap_atr_fraction": 0.05
+  },
+  "order_block": {
+    "enabled": true,
+    "zone": "full_candle_range"
+  },
+  "vwap": {
+    "source": "HLC3",
+    "volume": "mt5_tick_volume",
+    "reset": "explicit_session_boundary",
+    "require_valid_volume": true
+  },
+  "risk": {
+    "max_risk_fraction": 0.005,
+    "central_risk_engine_required": true
+  },
+  "execution": {
+    "fill": "first_eligible_quote_after_confirmed_retest_close",
+    "include_spread_slippage_commission_swap": true,
+    "live_orders": false
+  },
+  "sessions": {
+    "must_be_explicit_before_backtest": true,
+    "inherit_smr1_sessions": false
+  },
+  "validation": {
+    "walk_forward": true,
+    "untouched_holdout": true,
+    "matched_random_baseline": true,
+    "prefix_invariance": true,
+    "ablation_studies": true
+  },
+  "status": "specification_only_not_validated"
+}
