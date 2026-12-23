@@ -170,6 +170,8 @@ class SMR1V11:
             m5_closed.validate()
             if m5_closed.interval != "5m":
                 raise ValueError("M5 confirmation input must be 5m")
+            if m5_closed.symbol != m1.symbol or m5_closed.close_time != m1.close_time:
+                raise ValueError("M5 confirmation must match the current M1 symbol and close time")
             if self._last_m5 is None or m5_closed.close_time > self._last_m5:
                 self._last_m5 = m5_closed.close_time
                 m5_state = self._state(m5_closed.close_time - timedelta(microseconds=1))
