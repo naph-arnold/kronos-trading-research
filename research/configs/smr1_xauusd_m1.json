@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "name": "smr1-xauusd-m1-research",
+  "strategy_id": "xau-smr1-m1",
+  "version": "1.1.0",
+  "market": "XAUUSD_MT5",
+  "execution_mode": "paper_only",
+  "simulation_only": true,
+  "live_trading_enabled": false,
+  "timeframes": {"setup": "4h", "structure_confirmation": "15m", "entry": "1m"},
+  "sessions": [
+    {"name": "tokyo", "timezone": "America/New_York", "open": "19:00", "opening_range_minutes": 60, "execution_minutes": 120},
+    {"name": "newyork", "timezone": "America/New_York", "open": "08:00", "opening_range_minutes": 60, "execution_minutes": 120}
+  ],
+  "blocked_sessions": ["london"],
+  "execution": {
+    "msb": "M1 body-close beyond confirmed local swing; wick-only breaks are invalid",
+    "msb_location": "strictly_inside_ORH_ORL",
+    "wick_sweep_reclaim_allowed": true,
+    "entry": "retest_of_broken_msb_level_or_displacement_OB_BB",
+    "no_entry_on_displacement_candle": true,
+    "m1_swing_left": 2,
+    "m1_swing_right": 2,
+    "minimum_body_fraction": 0.55,
+    "retest_expiry_bars": 20
+  },
+  "risk": {"max_risk_fraction": 0.005, "minimum_reward_to_risk": 2.3, "target": "prior_session_high_low"},
+  "limits": {"max_trades_per_session": 1, "max_trades_per_new_york_day": 2},
+  "broker_h4_boundary_verification_required": true
+}
