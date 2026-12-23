@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from trading.mtf.features import atr, ema, structure_trend
+from trading.mtf.features import atr, confirmed_swings, ema, structure_trend
 from trading.mtf.frames import Frame, align, take
 
 COLUMNS = ("time_ns", "side", "entry_ref", "stop", "rr", "min_net_rr", "max_hold_minutes", "atr", "tag",
@@ -84,6 +84,11 @@ def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_k
     # Confirmed local swing levels: only previous candles are eligible liquidity/structure references.
     prior_hi = pd.Series(h).shift(1).rolling(p.sweep_lookback, min_periods=p.sweep_lookback).max().to_numpy()
     prior_lo = pd.Series(lo).shift(1).rolling(p.sweep_lookback, min_periods=p.sweep_lookback).min().to_numpy()
+    # Last confirmed M5 fractal swings, shifted so the current candle cannot use a pivot it just confirms.
+    ph, pl = confirmed_swings(h, lo, p.swing_k)
+    swing_hi = pd.Series(ph).ffill().shift(1).to_numpy()
+    swing_lo = pd.Series(pl).ffill().shift(1).to_numpy()
+    m5_structure = structure_trend(h, lo, p.swing_k)
     body = np.abs(c - o)
     rng = np.maximum(h - lo, 1e-12)
     body_ok = body / rng >= p.displacement_body_fraction
@@ -142,9 +147,10 @@ def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_k
                 continue
             if i <= swept_state["sweep_i"] or not displacement[i]:
                 continue
-            broke = c[i] > prior_hi[i] if side == 1 else c[i] < prior_lo[i]
+            broke = (np.isfinite(swing_hi[i]) and c[i] > swing_hi[i]) if side == 1 else (np.isfinite(swing_lo[i]) and c[i] < swing_lo[i])
             if not broke:
                 continue
+            break_type = "BOS" if m5_structure[i] == side else "CHOCH"
             # Three-candle FVG from the displacement bar, otherwise last opposite candle OB.
             fvg = (i >= 2 and lo[i] > h[i-2]) if side == 1 else (i >= 2 and h[i] < lo[i-2])
             gap = (lo[i] - h[i-2]) if side == 1 and i >= 2 else ((lo[i-2] - h[i]) if side == -1 and i >= 2 else 0.0)
@@ -162,6 +168,6 @@ def smc_vwap_candidates(frames: dict[str, Frame], p: SMCVWAPParams, *, session_k
             pending = {"break_i": i, "zone": (float(min(zone)), float(max(zone))),
                        "sweep_level": swept_state["sweep_level"],
                        "sweep_extreme": swept_state["sweep_extreme"],
-                       "break_type": "BOS_OR_CHOCH", "zone_type": zone_type}
+                       "break_type": break_type, "zone_type": zone_type}
             swept_state = None
     return pd.DataFrame(rows, columns=COLUMNS).sort_values("time_ns", kind="stable").reset_index(drop=True) if rows else pd.DataFrame(columns=COLUMNS)
