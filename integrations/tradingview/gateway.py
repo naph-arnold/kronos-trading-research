@@ -109,7 +109,7 @@ async def receive(request: Request):
             return {"accepted": True, "duplicate": True, "paper_only": True}
         INBOX.parent.mkdir(parents=True, exist_ok=True)
         with INBOX.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\\n")
+            f.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n")
             f.flush()
             os.fsync(f.fileno())
         _seen.add(data.event_id)
