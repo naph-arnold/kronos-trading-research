@@ -177,7 +177,6 @@ class SMR1V11Runner:
         from trading.risk import RiskLimits
         from trading.shadow.costs import WEEKDAYS
 
-        spec_cfg = self.config["instrument"]
         discovery = self.feed.specification()
         commissions = [Decimal(value) for value in self.config["commission_scenarios_usd_per_lot_round_trip"]]
         instruments = {
@@ -401,7 +400,7 @@ class SMR1V11Runner:
 
 def load_config(path: Path) -> dict:
     config = json.loads(path.read_text(encoding="utf-8"))
-    required = ("server_tz", "instrument", "risk", "health", "calendar", "runner",
+    required = ("server_tz", "risk", "health", "calendar", "runner",
                 "shadow_engine", "swap_fallback", "commission_scenarios_usd_per_lot_round_trip")
     missing = [key for key in required if key not in config]
     if missing:
