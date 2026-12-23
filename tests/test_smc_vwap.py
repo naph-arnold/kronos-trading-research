@@ -35,3 +35,26 @@ def test_generator_requires_explicit_session_keys_and_expected_frames():
     f5, f15, f4 = make_frame("5min", 300), make_frame("15min", 100), make_frame("4h", 30)
     with pytest.raises(ValueError):
         smc_vwap_candidates({"4h":f4,"15m":f15,"5m":f5}, SMCVWAPParams(), session_keys=np.array([1]))
+
+
+def test_vwap_is_prefix_invariant_with_fixed_session_keys():
+    f = make_frame("5min", 80)
+    keys = np.array(["session-a"] * 40 + ["session-b"] * 40, dtype=object)
+    full = _session_vwap(f, keys)
+    for cut in (25, 40, 63, 79):
+        part = _session_vwap(type(f)(f.interval, f.df.iloc[:cut].copy()), keys[:cut])
+        np.testing.assert_allclose(part, full[:cut], rtol=0, atol=1e-12)
+
+
+def test_generator_is_deterministic_and_returns_simulator_schema():
+    f5, f15, f4 = make_frame("5min", 1200), make_frame("15min", 400), make_frame("4h", 50)
+    keys = np.array([f"session-{i // 100}" for i in range(len(f5))], dtype=object)
+    frames = {"4h": f4, "15m": f15, "5m": f5}
+    params = SMCVWAPParams(h4_ema=5, h4_slope_bars=1, m15_ema=5, atr_n=5, sweep_lookback=10)
+    a = smc_vwap_candidates(frames, params, session_keys=keys)
+    b = smc_vwap_candidates(frames, params, session_keys=keys)
+    pd.testing.assert_frame_equal(a, b)
+    assert tuple(a.columns) == (
+        "time_ns", "side", "entry_ref", "stop", "rr", "min_net_rr", "max_hold_minutes", "atr", "tag",
+        "setup", "sweep_level", "sweep_extreme", "break_type", "zone_type", "zone_low", "zone_high", "vwap"
+    )
