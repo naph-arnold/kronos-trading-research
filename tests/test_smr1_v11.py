@@ -56,6 +56,25 @@ def test_rejects_wrong_m5_interval_and_duplicate_m1():
         s.update(m1=b("1m", start + timedelta(minutes=1), 4000, 4001, 3999, 4000),
                  m5_closed=b("1m", start, 4000, 4001, 3999, 4000))
 
+
+def test_new_session_after_inactive_gap_is_not_invalidated():
+    s = SMR1V11()
+    ny_start = datetime(2026, 12, 1, 13, tzinfo=UTC)
+    tokyo_start = datetime(2026, 12, 2, 0, tzinfo=UTC)
+    s.update(m1=b("1m", ny_start, 4000,4001,3999,4000))
+    tokyo_first = b("1m", tokyo_start, 4000,4001,3999,4000)
+    s.update(m1=tokyo_first)
+    tokyo = s._state(tokyo_first.close_time - timedelta(microseconds=1))
+    assert tokyo and tokyo.name == "tokyo" and not tokyo.invalidated
+
+def test_m5_bar_must_close_with_the_current_m1_bar():
+    s = SMR1V11()
+    start = datetime(2026, 12, 1, 13, tzinfo=UTC)
+    current = b("1m", start + timedelta(minutes=1), 4000,4001,3999,4000)
+    stale = b("5m", start, 4000,4001,3999,4000)
+    with pytest.raises(ValueError):
+        s.update(m1=current, m5_closed=stale)
+
 def test_missing_m1_data_invalidates_session_fail_closed():
     s = SMR1V11()
     start = datetime(2026, 12, 1, 13, tzinfo=UTC)
