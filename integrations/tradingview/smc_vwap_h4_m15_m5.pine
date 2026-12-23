@@ -1,0 +1,96 @@
+//@version=6
+indicator("Kronos XAUUSD H4-M15-M5 SMC + VWAP (Signal Only)", overlay=true, max_labels_count=200, max_lines_count=200)
+
+// Research companion only. Apply to XAUUSD 5-minute chart.
+// TradingView alerts are advisory candidates. Kronos must independently validate them.
+// Never connect this script directly to a broker or an order endpoint.
+
+string strategyId = "XAUUSD_H4_M15_M5_SMC_VWAP"
+string webhookSecret = input.string("", "Webhook secret (set same value in gateway; do not share)")
+int sweepLookback = input.int(20, "M5 liquidity lookback", minval=5)
+int swingLen = input.int(2, "M5 swing confirmation", minval=1, maxval=10)
+int h4EmaLen = input.int(50, "H4 EMA")
+int m15EmaLen = input.int(20, "M15 EMA")
+int atrLen = input.int(14, "M5 ATR")
+float minBodyFraction = input.float(0.60, "Displacement body/range", minval=0.1, maxval=1.0)
+float minRangeAtr = input.float(1.0, "Displacement range / ATR", minval=0.1)
+bool enableAlerts = input.bool(true, "Enable alert() messages")
+
+bool isM5 = timeframe.isminutes and timeframe.multiplier == 5
+if barstate.islast and not isM5
+    label.new(bar_index, high, "Use on 5-minute chart", style=label.style_label_down, color=color.orange, textcolor=color.black)
+
+// Completed HTF bars only. The [1] offset + lookahead_on pattern prevents HTF repainting.
+float h4Close = request.security(syminfo.tickerid, "240", close[1], lookahead=barmerge.lookahead_on)
+float h4Ema = request.security(syminfo.tickerid, "240", ta.ema(close, h4EmaLen)[1], lookahead=barmerge.lookahead_on)
+float h4EmaPrior = request.security(syminfo.tickerid, "240", ta.ema(close, h4EmaLen)[4], lookahead=barmerge.lookahead_on)
+int h4Bias = h4Close > h4Ema and h4Ema > h4EmaPrior ? 1 : h4Close < h4Ema and h4Ema < h4EmaPrior ? -1 : 0
+
+float m15Close = request.security(syminfo.tickerid, "15", close[1], lookahead=barmerge.lookahead_on)
+float m15Ema = request.security(syminfo.tickerid, "15", ta.ema(close, m15EmaLen)[1], lookahead=barmerge.lookahead_on)
+int m15Bias = m15Close > m15Ema ? 1 : m15Close < m15Ema ? -1 : 0
+
+float vwap = ta.vwap(hlc3)
+float atr = ta.atr(atrLen)
+float priorLow = ta.lowest(low[1], sweepLookback)
+float priorHigh = ta.highest(high[1], sweepLookback)
+bool bullSweep = low < priorLow and close > priorLow
+bool bearSweep = high > priorHigh and close < priorHigh
+
+float confirmedHigh = ta.valuewhen(not na(ta.pivothigh(high, swingLen, swingLen)), ta.pivothigh(high, swingLen, swingLen), 0)
+float confirmedLow = ta.valuewhen(not na(ta.pivotlow(low, swingLen, swingLen)), ta.pivotlow(low, swingLen, swingLen), 0)
+float bodyFraction = math.abs(close-open) / math.max(high-low, syminfo.mintick)
+bool displacement = (high-low) >= minRangeAtr*atr and bodyFraction >= minBodyFraction
+bool bullBreak = not na(confirmedHigh) and close > confirmedHigh and close > open
+bool bearBreak = not na(confirmedLow) and close < confirmedLow and close < open
+bool bullFvg = low > high[2]
+bool bearFvg = high < low[2]
+
+var int pendingSide = 0
+var float zoneLow = na
+var float zoneHigh = na
+var float sweepExtreme = na
+var int setupBar = na
+var string zoneType = ""
+if bullSweep and h4Bias == 1 and m15Bias == 1
+    pendingSide := 1
+    sweepExtreme := low
+    setupBar := bar_index
+if bearSweep and h4Bias == -1 and m15Bias == -1
+    pendingSide := -1
+    sweepExtreme := high
+    setupBar := bar_index
+
+bool bullDisplacement = pendingSide == 1 and bar_index > setupBar and displacement and bullBreak
+bool bearDisplacement = pendingSide == -1 and bar_index > setupBar and displacement and bearBreak
+if bullDisplacement
+    zoneLow := bullFvg ? high[2] : low[1]
+    zoneHigh := bullFvg ? low : high[1]
+    zoneType := bullFvg ? "FVG" : "OB_CANDIDATE"
+    setupBar := bar_index
+if bearDisplacement
+    zoneLow := bearFvg ? high : low[1]
+    zoneHigh := bearFvg ? low[2] : high[1]
+    zoneType := bearFvg ? "FVG" : "OB_CANDIDATE"
+    setupBar := bar_index
+
+bool inZone = not na(zoneLow) and not na(zoneHigh) and low <= math.max(zoneLow, zoneHigh) and high >= math.min(zoneLow, zoneHigh)
+bool bullCandidate = pendingSide == 1 and bar_index > setupBar and inZone and close > vwap and close > (zoneLow+zoneHigh)/2
+bool bearCandidate = pendingSide == -1 and bar_index > setupBar and inZone and close < vwap and close < (zoneLow+zoneHigh)/2
+bool signalLong = isM5 and barstate.isconfirmed and enableAlerts and bullCandidate
+bool signalShort = isM5 and barstate.isconfirmed and enableAlerts and bearCandidate
+
+plot(vwap, "Session VWAP", color=color.aqua, linewidth=2)
+plot(zoneLow, "Active zone low", color=color.new(color.orange, 15), style=plot.style_linebr)
+plot(zoneHigh, "Active zone high", color=color.new(color.orange, 15), style=plot.style_linebr)
+plotshape(signalLong, title="Kronos long candidate", style=shape.labelup, text="KRONOS L", color=color.lime, textcolor=color.black, location=location.belowbar)
+plotshape(signalShort, title="Kronos short candidate", style=shape.labeldown, text="KRONOS S", color=color.red, textcolor=color.white, location=location.abovebar)
+
+f_json(string side, float stopPrice) =>
+    '{"secret":"' + webhookSecret + '","strategy_id":"' + strategyId + '","event_id":"' + syminfo.tickerid + '-' + timeframe.period + '-' + str.tostring(time_close) + '-' + side + '","symbol":"' + syminfo.ticker + '","timeframe":"5m","side":"' + side + '","event_type":"candidate","bar_close_ms":' + str.tostring(time_close) + ',"close":' + str.tostring(close, format.mintick) + ',"stop_reference":' + str.tostring(stopPrice, format.mintick) + ',"vwap":' + str.tostring(vwap, format.mintick) + ',"zone_type":"' + zoneType + '","zone_low":' + str.tostring(zoneLow, format.mintick) + ',"zone_high":' + str.tostring(zoneHigh, format.mintick) + '}'
+if signalLong
+    alert(f_json("long", sweepExtreme), alert.freq_once_per_bar_close)
+    pendingSide := 0
+if signalShort
+    alert(f_json("short", sweepExtreme), alert.freq_once_per_bar_close)
+    pendingSide := 0
