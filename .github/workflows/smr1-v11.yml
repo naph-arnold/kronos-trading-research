@@ -1,0 +1,28 @@
+name: SMR-1 V1.1 isolated checks
+
+on:
+  push:
+    branches: [feat/smr1-v11-m5-m1-fvg]
+  pull_request:
+    branches: [feat/smr1-xauusd-m1-paper]
+
+permissions:
+  contents: read
+
+jobs:
+  smr1-v11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test tools
+        run: python -m pip install pytest==8.3.5 ruff==0.8.4
+      - name: Compile strategy
+        run: python -m compileall -q trading/strategies/smr1_v11.py tests/test_smr1_v11.py
+      - name: Lint strategy and tests
+        run: ruff check trading/strategies/smr1_v11.py tests/test_smr1_v11.py
+      - name: Run SMR-1 V1.1 synthetic tests
+        run: python -m pytest -q tests/test_smr1_v11.py
