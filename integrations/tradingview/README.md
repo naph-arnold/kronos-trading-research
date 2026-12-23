@@ -2,36 +2,64 @@
 
 This integration is deliberately separate from SMR-1 and from the read-only Command Center API.
 
-## Data flow
+## Architecture
 
-1. Apply `smc_vwap_h4_m15_m5.pine` to an XAUUSD 5-minute TradingView chart.
-2. Create a TradingView alert using **Any alert() function call** and the webhook URL `https://YOUR-HOST/webhook/tradingview`.
-3. Set a strong random secret (at least 16 characters) in the Pine indicator input and as `KRONOS_TV_WEBHOOK_SECRET` in the gateway environment.
-4. Run the gateway as its own process: `uvicorn integrations.tradingview.gateway:app --host 127.0.0.1 --port 8787`.
-5. Expose it only through an HTTPS reverse proxy with request-size limits and rate limiting. Do not expose the Command Center API or MT5 terminal.
-6. Inspect the append-only JSONL inbox at `runtime/tradingview/inbox.jsonl`. Every record is an unreviewed paper candidate. A future consumer must re-check the setup against MT5 bars/quotes, central risk limits, session calendar, spread and freshness before simulating any fill.
+TradingView → Railway HTTPS webhook → persistent JSONL paper inbox → authenticated polling from the local Windows PC → independent MT5 validation → paper simulation only.
+
+The cloud gateway does not connect to MT5, import broker connectors, or expose order-routing functions. The Windows machine makes outbound HTTPS polling requests; do not open an inbound port on the PC or expose the MT5 terminal.
+
+## Deploy the gateway on Railway
+
+Use a dedicated Railway project/service connected to branch `integration/tradingview-smc-vwap-paper` in this repository.
+
+- Build command: `pip install -r integrations/tradingview/requirements.txt`
+- Start command: `uvicorn integrations.tradingview.gateway:app --host 0.0.0.0 --port $PORT --workers 1`
+- Health check: `/health`
+- Attach a persistent Railway volume at `/data`.
+- Set `KRONOS_TV_INBOX=/data/inbox.jsonl`.
+- Set `KRONOS_TV_WEBHOOK_SECRET` to a random secret of at least 32 characters.
+- Set `KRONOS_TV_CONSUMER_TOKEN` to a separate random token of at least 32 characters.
+- Generate a Railway HTTPS domain on port 8080 only if the app is configured to listen on that port; otherwise use Railway's assigned `$PORT` routing.
+
+Run one worker initially. The inbox uses a process-local lock and JSONL append file; multiple replicas/workers are not supported.
+
+## TradingView alert setup
+
+1. Apply `smc_vwap_h4_m15_m5.pine` to an XAUUSD 5-minute chart.
+2. Enter the same `KRONOS_TV_WEBHOOK_SECRET` value in the Pine indicator's webhook-secret input.
+3. Create a TradingView alert using **Any alert() function call**.
+4. Set the webhook URL to `https://YOUR-RAILWAY-DOMAIN/webhook/tradingview`.
+
+TradingView webhook alerts require two-factor authentication. Never put the consumer token, broker credentials, or API keys in Pine Script.
+
+## Local Windows consumer
+
+The Windows PC polls `GET https://YOUR-RAILWAY-DOMAIN/paper/signals` with:
+
+`Authorization: Bearer <KRONOS_TV_CONSUMER_TOKEN>`
+
+Use `after_event_id` to continue after the last event processed and `limit` (1–200) to bound each batch. The consumer must persist its cursor locally and handle duplicate delivery idempotently. It must re-check every candidate against fresh MT5 bars/quotes, symbol mapping, spread, session, freshness and the central risk engine before creating a paper simulation. No live orders.
 
 ## Security and execution boundary
 
-- The gateway accepts only XAUUSD candidate events on 5m, validates the shared secret and payload, rejects stale/future timestamps and duplicate event IDs, and never imports broker or order-routing modules.
-- The secret is removed before persistence. Do not put broker credentials or API keys in Pine Script or alert payloads.
-- The gateway has no trade execution endpoint. HTTP 202 means only that a candidate was safely written to the paper inbox.
-- Keep the service behind HTTPS. TradingView webhooks require 2FA and support ports 80/443; configure the public reverse proxy on 443 and forward internally to 127.0.0.1:8787.
-- TradingView's Pine calculations are an independent approximation, not the canonical Python strategy. The receiver must treat them as candidate notifications, not approved signals.
+- The gateway accepts XAUUSD candidate events on 5m only, validates the shared secret and payload, rejects stale/future timestamps and duplicate event IDs, and removes the webhook secret before persistence.
+- The local polling endpoint requires a separate bearer token and returns only paper candidates.
+- HTTP 202 means a candidate was stored; it does not mean a trade was approved.
+- Never expose the Command Center API or MT5 terminal publicly.
+- The Pine calculations are an independent approximation, not the canonical Python strategy.
 
-## Important limitations before use
+## Known strategy limitations
 
-- The Pine script is a chart/alert companion. Its M15 gate is EMA direction only; it does not yet reproduce Python's full M15 BOS/CHOCH structure logic.
-- The Pine OB fallback is a simple preceding candle candidate. The Python strategy remains canonical.
-- Pine's session VWAP follows TradingView's chart session definition. It is not guaranteed to match a separately configured MT5 session VWAP.
-- Configure the same intended XAUUSD symbol mapping on TradingView and MT5. Broker suffixes are accepted only if added to the gateway allow-list deliberately.
-- Do not connect this inbox to an execution consumer. Paper-only validation and historical reconciliation come first.
+- Pine's M15 gate is EMA direction only; it does not reproduce Python's full M15 BOS/CHOCH logic.
+- The Pine OB fallback is a simple preceding-candle candidate.
+- TradingView session VWAP may not match MT5 session VWAP.
+- Broker suffixes must be deliberately added to the gateway allow-list.
+- Keep the integration paper-only until validation and historical reconciliation are complete.
 
-## Environment
+## Dependencies and tests
 
-```bash
-KRONOS_TV_WEBHOOK_SECRET=<long-random-secret>
-KRONOS_TV_INBOX=runtime/tradingview/inbox.jsonl
-```
+Install `integrations/tradingview/requirements.txt` and run:
 
-Install the existing Command Center dependencies, which include FastAPI and Pydantic via FastAPI. Run tests with `pytest tests/test_tradingview_gateway.py`.
+`pytest -q tests/test_tradingview_gateway.py`
+
+A GitHub Actions workflow also runs these focused tests on relevant pushes and pull requests.
