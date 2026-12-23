@@ -1,44 +1,55 @@
 # TradingView → Kronos paper integration
 
-This integration is deliberately separate from SMR-1 and from the read-only Command Center API.
+This integration is deliberately separate from SMR-1 and from the read-only Command Center API. It is paper-only.
 
 ## Architecture
 
-TradingView → Railway HTTPS webhook → persistent JSONL paper inbox → authenticated polling from the local Windows PC → independent MT5 validation → paper simulation only.
+TradingView → Render HTTPS webhook → temporary JSONL paper inbox → authenticated polling from the local Windows PC → independent MT5 validation → paper simulation only.
 
 The cloud gateway does not connect to MT5, import broker connectors, or expose order-routing functions. The Windows machine makes outbound HTTPS polling requests; do not open an inbound port on the PC or expose the MT5 terminal.
 
-## Deploy the gateway on Railway
+## Current free Render deployment
 
-Use a dedicated Railway project/service connected to branch `integration/tradingview-smc-vwap-paper` in this repository.
+- Service: `kronos-tradingview-paper`
+- URL: `https://kronos-tradingview-paper.onrender.com`
+- Health check: `https://kronos-tradingview-paper.onrender.com/health`
+- Webhook: `https://kronos-tradingview-paper.onrender.com/webhook/tradingview`
+- Polling: `https://kronos-tradingview-paper.onrender.com/paper/signals`
+- Branch: `integration/tradingview-smc-vwap-paper`
+- Region: Singapore
+- Plan: Render Free (no paid disk)
 
-- Build command: `pip install -r integrations/tradingview/requirements.txt`
-- Start command: `uvicorn integrations.tradingview.gateway:app --host 0.0.0.0 --port $PORT --workers 1`
-- Health check: `/health`
-- Attach a persistent Railway volume at `/data`.
-- Set `KRONOS_TV_INBOX=/data/inbox.jsonl`.
-- Set `KRONOS_TV_WEBHOOK_SECRET` to a random secret of at least 32 characters.
-- Set `KRONOS_TV_CONSUMER_TOKEN` to a separate random token of at least 32 characters.
-- Generate a Railway HTTPS domain on port 8080 only if the app is configured to listen on that port; otherwise use Railway's assigned `$PORT` routing.
+The free service has temporary filesystem storage. It can spin down or restart, and inbox data can be lost. Use this deployment for connectivity and paper tests only; do not rely on it for durable signal history. Keep one worker. The inbox uses a process-local lock and JSONL append file; multiple replicas/workers are not supported.
 
-Run one worker initially. The inbox uses a process-local lock and JSONL append file; multiple replicas/workers are not supported.
+## Render environment variables
+
+In the Render dashboard, open this service → Environment. Configure:
+- `KRONOS_TV_WEBHOOK_SECRET`: random secret of at least 32 characters.
+- `KRONOS_TV_CONSUMER_TOKEN`: a different random token of at least 32 characters.
+
+The deployed service has these two variables configured. Treat them as passwords. Copy their values from the Render dashboard when configuring TradingView and the local Windows consumer. Do not commit them to GitHub or share the consumer token in Pine Script.
 
 ## TradingView alert setup
 
-1. Apply `smc_vwap_h4_m15_m5.pine` to an XAUUSD 5-minute chart.
-2. Enter the same `KRONOS_TV_WEBHOOK_SECRET` value in the Pine indicator's webhook-secret input.
-3. Create a TradingView alert using **Any alert() function call**.
-4. Set the webhook URL to `https://YOUR-RAILWAY-DOMAIN/webhook/tradingview`.
+1. Open `integrations/tradingview/smc_vwap_h4_m15_m5.pine` in the repository and copy it into TradingView Pine Editor.
+2. Apply it to an XAUUSD 5-minute chart.
+3. In the indicator settings, enter the Render `KRONOS_TV_WEBHOOK_SECRET` value in the webhook-secret input.
+4. Create an alert using **Any alert() function call**.
+5. Set the webhook URL to `https://kronos-tradingview-paper.onrender.com/webhook/tradingview`.
 
-TradingView webhook alerts require two-factor authentication. Never put the consumer token, broker credentials, or API keys in Pine Script.
+TradingView webhook alerts require two-factor authentication. Never put the consumer token, broker credentials, or API keys in Pine Script. First send only a controlled test alert; do not treat alerts as approved trades.
 
 ## Local Windows consumer
 
-The Windows PC polls `GET https://YOUR-RAILWAY-DOMAIN/paper/signals` with:
+The Windows PC polls:
+`GET https://kronos-tradingview-paper.onrender.com/paper/signals`
 
+with:
 `Authorization: Bearer <KRONOS_TV_CONSUMER_TOKEN>`
 
 Use `after_event_id` to continue after the last event processed and `limit` (1–200) to bound each batch. The consumer must persist its cursor locally and handle duplicate delivery idempotently. It must re-check every candidate against fresh MT5 bars/quotes, symbol mapping, spread, session, freshness and the central risk engine before creating a paper simulation. No live orders.
+
+The local Windows polling client is a separate remaining implementation task; the gateway alone does not complete end-to-end forwarding.
 
 ## Security and execution boundary
 
