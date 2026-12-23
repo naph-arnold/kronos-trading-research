@@ -189,8 +189,14 @@ class SMR1V11:
         width = left + right + 1
         if len(state.m5_bars) < width or self._body_fraction(bar) < self.params.minimum_m5_body_fraction:
             return
-        window = state.m5_bars[-width:]
-        pivot, others = window[left], window[:left] + window[left + 1:]
+        # Confirm the pivot using bars that closed BEFORE the current break candle.
+        # The break candle must never be counted as a right-side pivot-confirmation bar.
+        prior = state.m5_bars[:-1]
+        if len(prior) < width:
+            return
+        pivot_index = len(prior) - right - 1
+        pivot = prior[pivot_index]
+        others = prior[pivot_index - left:pivot_index] + prior[pivot_index + 1:pivot_index + right + 1]
         swing_high = pivot.high if all(pivot.high > x.high for x in others) else None
         swing_low = pivot.low if all(pivot.low < x.low for x in others) else None
         inside = state.or_low < bar.close < state.or_high
