@@ -42,7 +42,7 @@ def _utc(value: str) -> datetime:
     return moment.astimezone(timezone.utc)
 
 
-def _server_tz(name: str) -> ServerTimeZone:
+def _server_tz(name: str):
     from research.phase2_xauusd import server_tz_from_args
     return server_tz_from_args(name)
 
