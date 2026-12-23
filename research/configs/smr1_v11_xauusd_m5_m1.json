@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "name": "smr1-v11-xauusd-m5-m1-fvg-shadow",
+  "strategy_id": "xau-smr1-v11",
+  "strategy_version": "1.1.0",
+  "market": "XAUUSD_MT5",
+  "execution_mode": "paper_only",
+  "simulation_only": true,
+  "live_trading_enabled": false,
+  "shadow_engine": {
+    "interval": "1m",
+    "strategy_class": "trading.strategies.smr1_v11.SMR1V11Shadow",
+    "strategy_id": "xau-smr1-v11",
+    "dataset_id": "smr1-v11-shadow"
+  },
+  "timeframes": {
+    "session_range": "1m",
+    "structure_confirmation": "5m",
+    "entry_refinement": "1m"
+  },
+  "sessions": [
+    {
+      "name": "tokyo",
+      "timezone": "America/New_York",
+      "open": "19:00"
+    },
+    {
+      "name": "newyork",
+      "timezone": "America/New_York",
+      "open": "08:00"
+    }
+  ],
+  "blocked_sessions": [
+    "london"
+  ],
+  "opening_range_minutes": 60,
+  "execution_minutes": 120,
+  "m5_confirmation": {
+    "sweep": "wick beyond ORH/ORL and candle close back inside",
+    "structure_break": "confirmed swing break with body-close displacement",
+    "swing_left": 2,
+    "swing_right": 2,
+    "minimum_body_fraction": "0.55",
+    "mss_close_location": "strictly_inside_ORH_ORL"
+  },
+  "m1_refinement": {
+    "entry": "three_candle_fvg_retest",
+    "retest_expiry_bars": 20,
+    "confirmation": "touch_zone_then_directional_close_beyond_far_edge",
+    "no_entry_on_fvg_creation_candle": true
+  },
+  "risk": {
+    "max_risk_fraction": "0.005",
+    "minimum_reward_to_risk": "2.3",
+    "target": "fixed_2.3R",
+    "stop_buffer_price": "0.20",
+    "daily_loss_halt_fraction": "0.015",
+    "aggregate_risk_fraction": "0.01",
+    "max_spread": "1.00",
+    "slippage_allowance": "0.10"
+  },
+  "limits": {
+    "max_trades_per_session": 1,
+    "max_trades_per_new_york_day": 2
+  },
+  "execution_safety": {
+    "mt5_connector": "read_only_demo_verified",
+    "live_order_routing": false,
+    "mql5_ea": false,
+    "binance_pipeline_modified": false
+  },
+  "validation": {
+    "historical_trade_opportunities_minimum": 300,
+    "monte_carlo_seeded_scenarios": 10000,
+    "demo_forward_test_weeks_minimum": 8,
+    "demo_forward_test_weeks_target": 12,
+    "out_of_sample_required": true,
+    "cost_model_required": true
+  },
+  "server_tz": "eet_eu",
+  "state_dir": "state/smr1_v11_shadow",
+  "commission_scenarios_usd_per_lot_round_trip": [
+    "0",
+    "7"
+  ],
+  "calendar": {
+    "official_providers": true,
+    "cpi_nfp_file": "research/forward_test/calendar/us_cpi_nfp_bls_2026_2027.json",
+    "cpi_nfp_provider": "bls.gov/schedule",
+    "refresh_hours": 12,
+    "session_weeks": 8
+  },
+  "health": {
+    "max_quote_age_s": 15,
+    "max_quote_gap_s": 60,
+    "abnormal_spread_multiple": "4"
+  },
+  "runner": {
+    "poll_seconds": 5,
+    "tick_settle_seconds": 2,
+    "max_decision_latency_s": 30,
+    "tick_chunk_minutes": 60,
+    "max_tick_backfill_hours": 72,
+    "warmup_days": 30
+  },
+  "swap_fallback": {
+    "long_points_per_lot_night": "-12.6",
+    "short_points_per_lot_night": "-4.6",
+    "usd_per_point_per_lot": "1.0",
+    "triple_weekday_server": "Wednesday",
+    "source": "Phase 2A/2D MT5 symbol_info snapshot; unverified fallback only"
+  }
+}
