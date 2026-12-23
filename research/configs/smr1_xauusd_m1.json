@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "name": "smr1-xauusd-m1-research",
+  "strategy_id": "xau-smr1-m1",
+  "version": "1.0.0",
+  "market": "XAUUSD_MT5",
+  "execution_mode": "paper_only",
+  "simulation_only": true,
+  "live_trading_enabled": false,
+  "timeframes": {
+    "setup": "4h",
+    "structure_confirmation": "15m",
+    "entry": "1m"
+  },
+  "session": {
+    "timezone": "America/New_York",
+    "start": "08:00",
+    "end": "11:00",
+    "weekdays_only": true,
+    "timestamps_stored_as": "UTC"
+  },
+  "risk": {
+    "max_risk_fraction": 0.005,
+    "reward_to_risk": 2.0
+  },
+  "parameters": {
+    "m15_structure_lookback": 8,
+    "m1_fvg_expiry_bars": 20,
+    "stop_buffer": 0.2
+  },
+  "broker_h4_boundary_verification_required": true
+}
