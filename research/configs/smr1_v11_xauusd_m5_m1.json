@@ -13,12 +13,26 @@
     "strategy_id": "xau-smr1-v11",
     "dataset_id": "smr1-v11-shadow"
   },
-  "timeframes": {"session_range": "1m", "structure_confirmation": "5m", "entry_refinement": "1m"},
+  "timeframes": {
+    "session_range": "1m",
+    "structure_confirmation": "5m",
+    "entry_refinement": "1m"
+  },
   "sessions": [
-    {"name": "tokyo", "timezone": "America/New_York", "open": "19:00"},
-    {"name": "newyork", "timezone": "America/New_York", "open": "08:00"}
+    {
+      "name": "tokyo",
+      "timezone": "America/New_York",
+      "open": "19:00"
+    },
+    {
+      "name": "newyork",
+      "timezone": "America/New_York",
+      "open": "08:00"
+    }
   ],
-  "blocked_sessions": ["london"],
+  "blocked_sessions": [
+    "london"
+  ],
   "opening_range_minutes": 60,
   "execution_minutes": 120,
   "m5_confirmation": {
@@ -41,9 +55,14 @@
     "target": "fixed_2.3R",
     "stop_buffer_price": "0.20",
     "daily_loss_halt_fraction": "0.015",
-    "aggregate_risk_fraction": "0.01"
+    "aggregate_risk_fraction": "0.01",
+    "max_spread": "1.00",
+    "slippage_allowance": "0.10"
   },
-  "limits": {"max_trades_per_session": 1, "max_trades_per_new_york_day": 2},
+  "limits": {
+    "max_trades_per_session": 1,
+    "max_trades_per_new_york_day": 2
+  },
   "execution_safety": {
     "mt5_connector": "read_only_demo_verified",
     "live_order_routing": false,
@@ -57,5 +76,38 @@
     "demo_forward_test_weeks_target": 12,
     "out_of_sample_required": true,
     "cost_model_required": true
+  },
+  "server_tz": "eet_eu",
+  "state_dir": "state/smr1_v11_shadow",
+  "commission_scenarios_usd_per_lot_round_trip": [
+    "0",
+    "7"
+  ],
+  "calendar": {
+    "official_providers": true,
+    "cpi_nfp_file": "research/forward_test/calendar/us_cpi_nfp_bls_2026_2027.json",
+    "cpi_nfp_provider": "bls.gov/schedule",
+    "refresh_hours": 12,
+    "session_weeks": 8
+  },
+  "health": {
+    "max_quote_age_s": 15,
+    "max_quote_gap_s": 60,
+    "abnormal_spread_multiple": "4"
+  },
+  "runner": {
+    "poll_seconds": 5,
+    "tick_settle_seconds": 2,
+    "max_decision_latency_s": 30,
+    "tick_chunk_minutes": 60,
+    "max_tick_backfill_hours": 72,
+    "warmup_days": 30
+  },
+  "swap_fallback": {
+    "long_points_per_lot_night": "-12.6",
+    "short_points_per_lot_night": "-4.6",
+    "usd_per_point_per_lot": "1.0",
+    "triple_weekday_server": "Wednesday",
+    "source": "Phase 2A/2D MT5 symbol_info snapshot; unverified fallback only"
   }
 }
