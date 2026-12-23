@@ -1,5 +1,5 @@
 import json
-import os
+import time
 from fastapi.testclient import TestClient
 
 from integrations.tradingview import gateway
@@ -9,12 +9,12 @@ def payload(**changes):
     row = {
         "secret": "a-long-test-secret-value",
         "strategy_id": "XAUUSD_H4_M15_M5_SMC_VWAP",
-        "event_id": "XAUUSD-5m-1770000000000-long",
+        "event_id": f"XAUUSD-5m-{int(time.time() * 1000)}-long",
         "symbol": "XAUUSD",
         "timeframe": "5m",
         "side": "long",
         "event_type": "candidate",
-        "bar_close_ms": 1770000000000,
+        "bar_close_ms": int(time.time() * 1000),
         "close": 2000.0,
         "stop_reference": 1995.0,
         "vwap": 1998.0,
