@@ -18,7 +18,6 @@ from pathlib import Path
 
 from trading.audit import to_jsonable
 from trading.breaker import CircuitBreaker
-from trading.clock import ServerTimeZone
 from trading.common import Market, ValidationError
 from trading.config import load_demo_environment
 from trading.daily import DailyLossLedger, DayBoundary
@@ -316,7 +315,7 @@ class SMR1V11Runner:
         now = datetime.now(timezone.utc)
         summary = self.feed.connect()
         baseline = self.feed.account_state()
-        if not summary.get("is_demo") or environment.execution_mode != "demo":
+        if not summary.get("is_demo") or environment.mode.value != "demo":
             raise ValidationError("Refusing to start: MT5 account and environment must both be demo")
         if baseline.get("positions_total") or baseline.get("orders_total"):
             raise ValidationError("Refusing to start while the MT5 demo account has open positions or orders")
