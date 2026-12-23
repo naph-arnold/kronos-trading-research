@@ -70,3 +70,26 @@ the user's Windows MT5 terminal. Before treating it as an active forward test,
 verify the broker's XAUUSD M1 history, symbol specification, spread, commission,
 swap and session profile on that terminal. New entries fail closed until the
 session calendar is broker-verified and CPI/NFP calendar coverage is available.
+
+
+## Broker validation audit (read-only)
+
+Run the dedicated broker audit from the repository root on the Windows machine with
+the Exness MT5 **demo** terminal connected:
+
+```powershell
+$env:EXECUTION_MODE = "demo"
+python -m research.smr1_v11_broker_audit --weeks 8 --tick-days 3
+```
+
+The audit reports broker-reported XAUUSD contract fields, MT5 M1-bar spread
+statistics over eight weeks, recent bid/ask tick-spread percentiles split across
+the configured Tokyo (19:00–22:00 New York) and New York (08:00–11:00 New York)
+three-hour strategy windows, M1 history gaps, a fresh-tick server-clock check,
+swap fields, and commission evidence from existing account deal history.
+
+No trades are placed to obtain commission evidence. If the demo account has no
+executed XAUUSD deals, commission remains explicitly unverified and must be
+confirmed from Exness contract specifications or a written broker fee schedule.
+The audit is read-only and refuses non-demo accounts. A successful report is
+diagnostic evidence, not automatic approval to start forward testing.
