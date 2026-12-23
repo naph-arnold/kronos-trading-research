@@ -39,6 +39,8 @@ def test_opening_range_only_accumulates_first_hour():
     first = b("1m", start, 4000, 4002, 3999, 4001)
     s.update(m1=first)
     state = s._state(first.close_time - timedelta(microseconds=1))
+    for i in range(1, 60):
+        s.update(m1=b("1m", start + timedelta(minutes=i), 4000, 4001, 3999, 4000))
     assert (state.or_high, state.or_low) == (D("4002"), D("3999"))
     later = b("1m", start + timedelta(minutes=60), 4001, 4005, 3998, 4002)
     s.update(m1=later)
