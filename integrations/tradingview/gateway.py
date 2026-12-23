@@ -1,8 +1,4 @@
-"""Isolated TradingView webhook inbox. This service accepts candidate alerts only.
-
-It does not import MT5, broker connectors, or order-routing code. It appends validated
-messages to a paper inbox for a separate consumer/reconciliation process.
-"""
+"""Isolated TradingView webhook inbox. Paper candidates only; no broker execution."""
 from __future__ import annotations
 
 import hmac
@@ -14,12 +10,12 @@ import time
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 INBOX = Path(os.environ.get("KRONOS_TV_INBOX", "runtime/tradingview/inbox.jsonl"))
 SECRET_ENV = "KRONOS_TV_WEBHOOK_SECRET"
-STRATEGY_ID = "XAUUSD_H4_M15_M5_SMC_VWAP"
+CONSUMER_SECRET_ENV = "KRONOS_TV_CONSUMER_TOKEN"
 MAX_BODY = 8192
 _LOCK = threading.Lock()
 _EVENT_RE = re.compile(r"^[A-Za-z0-9_.:-]{8,180}$")
@@ -63,6 +59,13 @@ def _load_seen() -> None:
         return
 
 
+def _check_consumer_token(authorization: str | None) -> None:
+    expected = os.environ.get(CONSUMER_SECRET_ENV, "")
+    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    if len(expected) < 32 or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(401, "invalid consumer token")
+
+
 _load_seen()
 
 
@@ -83,7 +86,7 @@ async def receive(request: Request):
         raise HTTPException(422, "invalid TradingView candidate payload") from None
 
     expected = os.environ.get(SECRET_ENV, "")
-    if len(expected) < 16 or not hmac.compare_digest(data.secret, expected):
+    if len(expected) < 32 or not hmac.compare_digest(data.secret, expected):
         raise HTTPException(401, "invalid webhook secret")
     if not _EVENT_RE.fullmatch(data.event_id):
         raise HTTPException(422, "invalid event_id")
@@ -106,8 +109,42 @@ async def receive(request: Request):
             return {"accepted": True, "duplicate": True, "paper_only": True}
         INBOX.parent.mkdir(parents=True, exist_ok=True)
         with INBOX.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n")
+            f.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\\n")
             f.flush()
             os.fsync(f.fileno())
         _seen.add(data.event_id)
     return {"accepted": True, "duplicate": False, "paper_only": True, "orders_possible": False}
+
+
+@app.get("/paper/signals")
+def list_paper_signals(
+    after_event_id: str | None = None,
+    limit: int = 50,
+    authorization: str | None = Header(default=None),
+):
+    """Outbound-only polling endpoint for the user's local Windows paper consumer."""
+    _check_consumer_token(authorization)
+    if not 1 <= limit <= 200:
+        raise HTTPException(422, "limit must be between 1 and 200")
+    rows = []
+    found_cursor = after_event_id is None
+    if not INBOX.exists():
+        return {"signals": [], "paper_only": True, "orders_possible": False}
+    with _LOCK, INBOX.open("r", encoding="utf-8") as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not found_cursor:
+                if row.get("event_id") == after_event_id:
+                    found_cursor = True
+                continue
+            if after_event_id is not None and row.get("event_id") == after_event_id:
+                continue
+            rows.append(row)
+            if len(rows) >= limit:
+                break
+    if not found_cursor:
+        raise HTTPException(404, "cursor event_id not found")
+    return {"signals": rows, "paper_only": True, "orders_possible": False}
