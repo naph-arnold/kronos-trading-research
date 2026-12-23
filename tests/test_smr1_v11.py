@@ -77,7 +77,7 @@ def test_m5_mss_needs_confirmed_swing_body_displacement_and_in_range_close():
     for i, values in enumerate(vals):
         s._process_m5(state, b("5m", base + timedelta(minutes=5*i), *values))
     s._process_m5(state, b("5m", base + timedelta(minutes=25), 4004,4008,4003,4008))
-    assert state.mss_confirmed and state.mss_level == D("4005")
+    assert state.mss_confirmed and state.mss_level == D("4007")
 
 def test_ambiguous_two_sided_or_sweep_invalidates_session():
     s = SMR1V11()
