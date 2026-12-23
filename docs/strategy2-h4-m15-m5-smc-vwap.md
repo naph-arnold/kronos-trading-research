@@ -91,3 +91,19 @@ Use chronological walk-forward splits, a fresh untouched holdout, realistic cost
 - Do not change trading/strategies/smr1.py, smr1_execution.py, SMR-1 config/spec, frozen ORB, Phase 2D runner, existing MTF Strategy A/B, or Binance pipeline.
 - Before using this strategy for historical tests, verify MT5 H4 boundaries and M5 data completeness. Any incomplete or missing M5 interval must be handled explicitly.
 - Version all strategy parameters and persist the full configuration with each candidate/trade.
+
+
+## 7. Implementation progress (2026-12-23)
+
+A first causal candidate generator now exists at `trading/mtf/smc_vwap.py`. It consumes completed H4, M15 and M5 frames, uses close-time alignment for higher-timeframe gates, records a sweep, requires a later displacement candle and confirmed M5 swing break, then waits for a subsequent FVG/OB retest candle with VWAP alignment. It emits the shared MTF simulator candidate schema and contains no order-routing code.
+
+Session VWAP requires caller-supplied explicit session keys for every M5 candle. The caller must construct these with the pre-registered DST-aware session calendar. The module rejects missing/non-positive tick volume rather than silently substituting another volume source.
+
+Tests added: explicit VWAP reset, invalid volume rejection, session-key length validation, VWAP prefix invariance, deterministic output and simulator schema. These tests have **not yet been executed** in this environment; no GitHub Actions run is currently visible for this branch.
+
+Known research limitations before any performance claim:
+- H4/M15 direction filters and M5 break classification are initial mechanical definitions, not yet validated against chart-labelled examples.
+- The OB rule is the immediately preceding opposite-colour candle; it needs stricter impulse-leg / mitigation validation.
+- FVG/OB retest confirmation and target construction remain simplified. Simulator target uses a configurable R multiple; opposing liquidity target selection is not yet implemented.
+- This module expects broker-validated H4 bars and explicit session keys. It does not fetch MT5 data or run a shadow loop.
+- Minimum net RR, sessions, risk/day caps and cost profile must be frozen before historical testing.
