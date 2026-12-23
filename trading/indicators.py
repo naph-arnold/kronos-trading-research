@@ -184,7 +184,8 @@ class Resampler:
 def round_price(value: float, tick: Decimal, *, up: bool) -> Decimal:
     """Snap a float price to the tick grid in the conservative direction."""
     rounding = ROUND_CEILING if up else ROUND_FLOOR
-    return (Decimal(repr(value)) / tick).to_integral_value(rounding=rounding) * tick
+    price = value if isinstance(value, Decimal) else Decimal(str(value))
+    return (price / tick).to_integral_value(rounding=rounding) * tick
 
 
 def minutes_of_day(moment: datetime) -> int:
