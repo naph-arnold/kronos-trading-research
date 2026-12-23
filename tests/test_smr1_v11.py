@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal as D
 import pytest
 from trading.marketdata import Bar
+from trading.indicators import round_price
 from trading.strategies.smr1_v11 import SMR1V11, SMR1V11Params
 
 UTC = timezone.utc
@@ -150,3 +151,8 @@ def test_wrong_directional_retest_does_not_enter():
         s._process_m1(state, b("1m", start + timedelta(minutes=66+i), *vals))
     assert s._process_m1(state, b("1m", start + timedelta(minutes=69), 4005,4006,4001,4002)) is None
     assert not state.traded
+
+def test_round_price_accepts_decimal_and_float_inputs():
+    assert round_price(D("4000.123"), D("0.01"), up=True) == D("4000.13")
+    assert round_price(D("4000.123"), D("0.01"), up=False) == D("4000.12")
+    assert round_price(4000.123, D("0.01"), up=True) == D("4000.13")
