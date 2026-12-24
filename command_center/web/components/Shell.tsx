@@ -13,6 +13,7 @@ const NAV = [
   { href: "/", label: "Overview", icon: IconGrid },
   { href: "/charts/", label: "Charts", icon: IconCandles },
   { href: "/strategies/", label: "Strategies", icon: IconTarget },
+  { href: "/smr1/", label: "SMR-1", icon: IconTarget },
   { href: "/history/", label: "History", icon: IconHistory },
   { href: "/grok/", label: "Grok Room", icon: IconBrain },
 ];
