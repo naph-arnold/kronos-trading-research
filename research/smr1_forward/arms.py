@@ -68,6 +68,7 @@ class _Pending:
     age: int = 0
     m5_wait_bars: int = 0
     m5_confirmed: bool = False
+    msb_time: datetime | None = None
 
 
 @dataclass
@@ -93,7 +94,7 @@ class SMR1ForwardArms:
         self.last_m1: datetime | None = None
         self.last_m5: datetime | None = None
         self.m5_bars: list[Bar] = []
-        self.day_trades: dict[str, int] = {"A": 0, "B": 0}
+        self.day_trades: dict[tuple[str, str], int] = {}
         self.events: list[ForwardEvent] = []
 
     @staticmethod
@@ -157,12 +158,11 @@ class SMR1ForwardArms:
         self.m5_bars.append(bar)
         self.m5_bars = self.m5_bars[-(self.params.swing_left + self.params.swing_right + 12):]
         emitted: list[ForwardEvent] = []
-        for states in self.sessions.values():
-            for state in states.values():
+        for state in self.sessions["B"].values():
                 pending = state.pending
                 if pending is None or pending.m5_confirmed:
                     continue
-                if bar.close_time <= getattr(pending, "msb_time", datetime.min.replace(tzinfo=bar.close_time.tzinfo)):
+                if pending.msb_time is None or bar.close_time <= pending.msb_time:
                     continue
                 pending.m5_wait_bars += 1
                 high, low = self._swings(self.m5_bars[:-1])
@@ -209,7 +209,8 @@ class SMR1ForwardArms:
             if state is None or state.traded:
                 continue
             day = state.start.astimezone(NY).date().isoformat()
-            if self.day_trades[arm] >= 2:
+            day_count_key = (arm, day)
+            if self.day_trades.get(day_count_key, 0) >= 2:
                 continue
             if state.bars and bar.open_time != state.bars[-1].close_time:
                 state.bars.clear()
@@ -249,7 +250,7 @@ class SMR1ForwardArms:
                                             pending.side, None, "target_below_minimum_2_3R"))
                     continue
                 state.traded = True
-                self.day_trades[arm] += 1
+                self.day_trades[day_count_key] = self.day_trades.get(day_count_key, 0) + 1
                 signal = PaperSignal(arm, state.name, pending.side, bar.close_time, entry,
                                      stop, target, state.or_high, state.or_low, pending.level,
                                      (pending.zone_low, pending.zone_high))
@@ -271,8 +272,8 @@ class SMR1ForwardArms:
             else:
                 continue
             body_low, body_high = sorted((float(bar.open), float(bar.close)))
-            state.pending = _Pending(side, level, min(level, body_low), max(level, body_high))
-            state.pending.msb_time = bar.close_time
+            state.pending = _Pending(side, level, min(level, body_low), max(level, body_high),
+                                     msb_time=bar.close_time)
             state.msb_seen = True
             self._emit(ForwardEvent(arm, "m1_msb", bar.close_time, state.name, side, level))
         return signals
