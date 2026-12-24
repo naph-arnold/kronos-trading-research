@@ -1,8 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal as D
 
-import pytest
-
 from trading.common import Market
 from trading.kse.risk import KSEPortfolioRisk, PortfolioPosition, PortfolioSnapshot
 
