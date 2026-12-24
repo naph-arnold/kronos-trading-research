@@ -41,6 +41,12 @@ class SMR1Provider:
             return ()
         # SMR-1 is an independent strategy. It does not inherit H4/M15 gates
         # from the separate SMC+VWAP provider.
+        # Levels must come from the immediately preceding completed trading session
+        # and must be validated as untouched through this M1 signal timestamp.
+        if context.values.get("prior_session_high_untouched") is not True:
+            raise ValueError("SMR-1 requires a validated untouched prior-session high")
+        if context.values.get("prior_session_low_untouched") is not True:
+            raise ValueError("SMR-1 requires a validated untouched prior-session low")
         signals = self.engine.on_m1(
             bar,
             h4_m15_gate_passed=True,
