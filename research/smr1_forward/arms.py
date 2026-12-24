@@ -148,6 +148,21 @@ class SMR1ForwardArms:
         low = float(pivot.low) if all(pivot.low < b.low for b in others) else None
         return high, low
 
+    def _latest_confirmed_m5_swings(self) -> tuple[float | None, float | None]:
+        """Find the latest pivots confirmed using only bars closed before the current M5 bar."""
+        left, right = self.params.swing_left, self.params.swing_right
+        bars = self.m5_bars[:-1]
+        latest_high = latest_low = None
+        for pivot_idx in range(left, len(bars) - right):
+            window = bars[pivot_idx - left:pivot_idx + right + 1]
+            pivot = bars[pivot_idx]
+            others = window[:left] + window[left + 1:]
+            if all(pivot.high > item.high for item in others):
+                latest_high = float(pivot.high)
+            if all(pivot.low < item.low for item in others):
+                latest_low = float(pivot.low)
+        return latest_high, latest_low
+
     def on_m5(self, bar: Bar) -> list[ForwardEvent]:
         bar.validate()
         if bar.symbol != "XAUUSD" or bar.interval != "5m":
@@ -165,7 +180,7 @@ class SMR1ForwardArms:
                 if pending.msb_time is None or bar.close_time <= pending.msb_time:
                     continue
                 pending.m5_wait_bars += 1
-                high, low = self._swings(self.m5_bars[:-1])
+                high, low = self._latest_confirmed_m5_swings()
                 bullish = float(bar.close) > float(bar.open)
                 bearish = float(bar.close) < float(bar.open)
                 accepted = ((pending.side == "long" and bullish and high is not None and float(bar.close) > high)
