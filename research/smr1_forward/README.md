@@ -83,3 +83,8 @@ py -m pytest tests/test_smr1_forward_execution.py tests/test_smr1_forward_arms.p
 ```
 
 This module is not yet wired into the MT5 feed polling loop. Do not start the live collector for strategy testing until Phase 4 integration, end-to-end tests, and supervised dry-run are complete.
+
+
+### Demo-account starting equity
+
+`PaperExecution.from_verified_demo_account(...)` accepts the account summary returned by the read-only MT5 connector. It requires `is_demo=True` and `trade_mode=0`, then snapshots the demo balance and account currency into the test's frozen execution configuration. The paper ledger's equity thereafter changes only by simulated net P&L. Reusing the same database with a different starting balance/configuration is rejected. No account credentials are read or stored and no order API is called.
