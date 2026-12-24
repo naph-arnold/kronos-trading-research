@@ -135,3 +135,22 @@ py -m pytest tests/test_smr1_provider.py tests/test_strategy_provider_api.py tes
 ```
 
 The adapter is not yet connected to the MT5 SQLite feed or paper execution ledger. The separate H4/M15/M5 SMC+VWAP provider is not registered here; it must be ported from its own approved implementation/specification as an independent provider. Do not invent or merge its rules into SMR-1. No forward collection should start until feed dispatch, context provenance, strategy-attributed execution, restart recovery and end-to-end tests are implemented.
+
+
+## SMR-1 target liquidity rule — frozen clarification
+
+The target is the **immediately preceding completed trading session's high or low, only while that level remains untaken**:
+
+- Long setups target the previous session high, only if no completed bar after that session closed has touched or exceeded it before the signal.
+- Short setups target the previous session low, only if no completed bar after that session closed has touched or fallen below it before the signal.
+- A touch counts as taken; do not use a level again once touched.
+- The level source session ID, high/low, validation interval and untouched flags must be logged with every candidate.
+- If the relevant side's level has already been taken, reject the setup; do not silently fall back to an older session or another target.
+- Apply the existing 2.3R minimum against the validated untouched level after the M1 retest signal.
+
+Implementation: `research/smr1_forward/liquidity.py` provides the causal validator. The SMR-1 provider now requires both prior-session untouched flags in its own context. The feed-to-context builder must identify the immediately preceding completed session using the SMR-1 session calendar and validate the level using all completed bars between that session close and the candidate signal time.
+
+Focused tests:
+```powershell
+py -m pytest tests/test_smr1_forward_liquidity.py tests/test_smr1_provider.py -v
+```
