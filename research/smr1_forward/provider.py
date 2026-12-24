@@ -43,6 +43,10 @@ class SMR1Provider:
         # from the separate SMC+VWAP provider.
         # Levels must come from the immediately preceding completed trading session
         # and must be validated as untouched through this M1 signal timestamp.
+        if not context.values.get("prior_session_id"):
+            raise ValueError("SMR-1 requires prior-session provenance")
+        if not context.values.get("liquidity_validated_at_utc"):
+            raise ValueError("SMR-1 requires a liquidity validation timestamp")
         if context.values.get("prior_session_high_untouched") is not True:
             raise ValueError("SMR-1 requires a validated untouched prior-session high")
         if context.values.get("prior_session_low_untouched") is not True:
