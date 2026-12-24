@@ -26,7 +26,14 @@ from trading.sessions import TradingCalendar
 from trading.signals import TradeSignal
 from trading.state import AccountSnapshot
 
+# Default/unknown strategies retain the original 0.50% ceiling. Only the
+# explicitly approved SMR-1 strategy may use 1.00%; KSE remains at 0.50%.
 HARD_MAX_RISK_FRACTION = Decimal("0.005")
+ABSOLUTE_MAX_RISK_FRACTION = Decimal("0.01")
+STRATEGY_RISK_CAPS = {
+    "xau-smr1-v11": Decimal("0.01"),
+    "kse-dual-market": Decimal("0.005"),
+}
 MAX_CLOCK_SKEW = timedelta(seconds=2)
 
 
@@ -54,8 +61,8 @@ class RiskLimits:
             value = getattr(self, name)
             if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
                 raise ValidationError(f"Limit {name} must be a finite non-negative Decimal")
-        if not 0 < self.risk_fraction <= HARD_MAX_RISK_FRACTION:
-            raise ValidationError(f"risk_fraction must be in (0, {HARD_MAX_RISK_FRACTION}]")
+        if not 0 < self.risk_fraction <= ABSOLUTE_MAX_RISK_FRACTION:
+            raise ValidationError(f"risk_fraction must be in (0, {ABSOLUTE_MAX_RISK_FRACTION}]")
         if not 0 < self.daily_loss_halt_fraction < 1 or not 0 < self.aggregate_risk_fraction < 1:
             raise ValidationError("Daily halt and aggregate cap must be in (0, 1)")
         if self.max_spread <= 0 or not 0 < self.max_margin_utilization <= 1:
@@ -146,6 +153,12 @@ def _evaluate(base, signal, account, instrument, quote, limits, environment, bre
             obj.validate()
         except (ValidationError, AttributeError, TypeError) as exc:
             reasons.append(f"Invalid {label}: {exc}")
+    if reasons:
+        return reject()
+    strategy_cap = STRATEGY_RISK_CAPS.get(signal.strategy_id, HARD_MAX_RISK_FRACTION)
+    if limits.risk_fraction > strategy_cap:
+        reasons.append(f"Strategy {signal.strategy_id!r} risk cap is {strategy_cap}; "
+                       f"configured risk_fraction {limits.risk_fraction} exceeds it")
     if reasons:
         return reject()
     base = replace(base, dedup_key=signal.dedup_key)
