@@ -88,3 +88,29 @@ This module is not yet wired into the MT5 feed polling loop. Do not start the li
 ### Demo-account starting equity
 
 `PaperExecution.from_verified_demo_account(...)` accepts the account summary returned by the read-only MT5 connector. It requires `is_demo=True` and `trade_mode=0`, then snapshots the demo balance and account currency into the test's frozen execution configuration. The paper ledger's equity thereafter changes only by simulated net P&L. Reusing the same database with a different starting balance/configuration is rejected. No account credentials are read or stored and no order API is called.
+
+
+## Modular strategy-provider architecture
+
+The shared strategy interface and router are in `trading/strategies/provider_api.py`.
+
+Design rules:
+
+1. Every strategy registers under its own stable `strategy_id` and declares the bar intervals it consumes.
+2. Each provider owns its strategy state, entry/exit rules, filters and context.
+3. Context is passed by matching strategy ID only. No strategy's filter is implicitly reused by another.
+4. The router distributes completed bars and tags signals; it does not combine or rank strategy conditions.
+5. A provider exception is recorded as a `ProviderFailure` and does not suppress other providers' outputs.
+6. The shared paper ledger must retain `strategy_id` attribution for every simulated trade; strategy-specific execution settings remain separately registered.
+
+Planned independent providers:
+- `smr1_m1_retest`: SMR-1 M1 MSB/retest experiment, with Arm A and Arm B as its internal comparison variants.
+- `smc_vwap_h4_m15_m5`: separate H4/M15/M5 SMC + VWAP strategy. It must not be used as an SMR-1 prerequisite.
+- Future providers can be registered without modifying existing providers.
+
+Focused router tests:
+```powershell
+py -m pytest tests/test_strategy_provider_api.py -v
+```
+
+The provider API and fault-isolated router are implemented and tested separately. The concrete SMR-1 adapter, H4/M15/M5 SMC+VWAP provider, MT5 dispatcher and strategy-attributed shared paper ledger are still integration work. No live strategy collection should start until those components are connected and end-to-end tested.
