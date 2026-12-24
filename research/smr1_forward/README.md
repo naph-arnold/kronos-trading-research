@@ -42,3 +42,23 @@ Do not delete or overwrite an existing test database.
 ## Current scope and limitations
 
 Phase 1 only. This collector does not yet create A/B strategy signals, simulate entries/exits, size paper positions, or generate performance reports. Do not interpret the collected candles as test trades. The runner must pass the repository test suite and a supervised local connection check before the strategy engine is integrated.
+
+
+## Phase 2: paired strategy signal processors
+
+The streaming strategy processors are in `research/smr1_forward/arms.py`.
+
+- Arm A: first qualifying M1 MSB inside the opening range, then M1 retest and directional close.
+- Arm B: the same M1 MSB, then a same-direction completed M5 body close beyond the latest confirmed M5 swing (maximum four completed M5 bars), then the same M1 retest.
+- M1 direction is authoritative in both arms; M5 is only an Arm B filter.
+- Both arms maintain independent session, pending-setup and trade-limit state.
+- The H4/M15 prerequisite is passed as `h4_m15_gate_passed`; when false, neither arm processes the bar.
+- Tokyo and New York session times use the America/New_York timezone and therefore handle DST.
+- Both arms enforce the first-MSB rule, 20-M1-bar retest expiry, minimum 2.3R target and two-trades-per-New-York-day cap.
+
+Focused tests:
+```powershell
+py -m pytest tests/test_smr1_forward_arms.py tests/test_smr1_forward_feed.py -v
+```
+
+This phase emits paper-signal descriptions and events only. It does not simulate fills, compute P&L, connect to MT5, or place orders. It is not ready for forward collection until the focused tests pass and Phase 3 paper execution is implemented.
