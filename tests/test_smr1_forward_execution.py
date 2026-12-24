@@ -13,9 +13,9 @@ UTC = timezone.utc
 def signal(arm="A", side="long"):
     t = datetime(2026, 12, 1, 14, 0, tzinfo=UTC)
     if side == "long":
-        return PaperSignal(arm, "newyork", side, t, 2000.0, 1998.0, 2005.0,
+        return PaperSignal(arm, "newyork", side, t, 2000.0, 1998.0, 2006.0,
                            2002.0, 1998.0, 2000.0, (2000.0, 2001.0))
-    return PaperSignal(arm, "newyork", side, t, 2000.0, 2002.0, 1995.0,
+    return PaperSignal(arm, "newyork", side, t, 2000.0, 2002.0, 1994.0,
                        2002.0, 1998.0, 2000.0, (1999.0, 2000.0))
 
 
