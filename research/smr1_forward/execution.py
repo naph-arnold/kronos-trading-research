@@ -22,7 +22,7 @@ UTC = timezone.utc
 @dataclass(frozen=True)
 class ExecutionConfig:
     paper_equity: Decimal = D("10000")
-    risk_fraction: Decimal = D("0.005")
+    risk_fraction: Decimal = D("0.01")
     contract_value_per_price_unit_per_lot: Decimal = D("100")
     lot_step: Decimal = D("0.01")
     min_lot: Decimal = D("0.01")
@@ -34,8 +34,8 @@ class ExecutionConfig:
     currency: str = "USD"
 
     def validate(self):
-        if self.paper_equity <= 0 or not (D("0") < self.risk_fraction <= D("0.005")):
-            raise ValueError("Paper equity must be positive and risk fraction cannot exceed 0.5%")
+        if self.paper_equity <= 0 or not (D("0") < self.risk_fraction <= D("0.01")):
+            raise ValueError("Paper equity must be positive and risk fraction cannot exceed 1.0%")
         for name in ("contract_value_per_price_unit_per_lot", "lot_step", "min_lot",
                      "max_lot", "slippage_per_side", "commission_per_lot_round_trip", "max_spread",
                      "minimum_reward_to_risk"):
@@ -100,7 +100,7 @@ class PaperExecution:
         raw = budget / per_lot_loss
         lots = (raw / self.config.lot_step).to_integral_value(rounding=ROUND_DOWN) * self.config.lot_step
         if lots < self.config.min_lot:
-            raise ValueError("Minimum lot would exceed the 0.5% paper risk cap")
+            raise ValueError("Minimum lot would exceed the 1.0% paper risk cap")
         lots = min(lots, self.config.max_lot)
         planned_risk = lots * per_lot_loss
         if planned_risk > budget:
