@@ -188,3 +188,23 @@ During the 120-minute execution window, the engine identifies only the first str
 - A rejected first MSB emits `m1_msb_rejected` with reason `msb_close_outside_opening_range`.
 
 Boundary and wick-reclaim tests are in `tests/test_smr1_forward_arms.py`. This rule applies independently to Arms A and B; M5 confirmation cannot override an invalid M1 MSB.
+
+
+## Phase 4: read-only SQLite feed adapter (partial)
+
+`research/smr1_forward/feed_adapter.py` provides a read-only typed adapter over
+the collector database. It reads persisted completed bars and quotes and builds
+SMR-1 prior-session context. It rejects missing prior-session data and, for
+now, conservatively rejects any missing post-session M1 minute. This may reject
+valid periods containing broker maintenance gaps; a verified broker-session
+calendar is required before relaxing that check.
+
+Focused tests:
+```powershell
+py -m pytest tests/test_smr1_forward_feed_adapter.py -v
+```
+
+This is not yet the end-to-end dispatcher. Durable per-provider bar cursors,
+quote-to-paper-execution routing, strategy-state persistence, and restart
+recovery still need implementation and tests. Do not treat this adapter as
+permission to start strategy forward collection.
