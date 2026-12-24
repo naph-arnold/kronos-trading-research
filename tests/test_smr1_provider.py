@@ -31,6 +31,8 @@ def test_smr1_does_not_require_external_h4_m15_context():
         {"smr1_m1_retest": StrategyContext({
             "prior_session_high": 2020,
             "prior_session_low": 1980,
+            "prior_session_high_untouched": True,
+            "prior_session_low_untouched": True,
         })},
     )
     assert signals == []
@@ -46,6 +48,8 @@ def test_smr1_rejects_non_xauusd_without_affecting_router():
         {"smr1_m1_retest": StrategyContext({
             "prior_session_high": 2020,
             "prior_session_low": 1980,
+            "prior_session_high_untouched": True,
+            "prior_session_low_untouched": True,
         })},
     )
     assert len(router.failures) == 1
@@ -56,3 +60,14 @@ def test_smr1_requires_its_own_target_context():
     provider = SMR1Provider()
     with pytest.raises(ValueError, match="prior_session_high"):
         provider.on_bar(bar(), StrategyContext())
+
+
+def test_smr1_rejects_prior_session_level_already_taken_out():
+    provider = SMR1Provider()
+    with pytest.raises(ValueError, match="untouched prior-session high"):
+        provider.on_bar(bar(), StrategyContext({
+            "prior_session_high": 2020,
+            "prior_session_low": 1980,
+            "prior_session_high_untouched": False,
+            "prior_session_low_untouched": True,
+        }))
