@@ -62,3 +62,24 @@ py -m pytest tests/test_smr1_forward_arms.py tests/test_smr1_forward_feed.py -v
 ```
 
 This phase emits paper-signal descriptions and events only. It does not simulate fills, compute P&L, connect to MT5, or place orders. It is not ready for forward collection until the focused tests pass and Phase 3 paper execution is implemented.
+
+
+## Phase 3: persistent paper execution
+
+Paper execution is implemented in `research/smr1_forward/execution.py`.
+
+- No MT5 order API is imported or called.
+- Entries use the first supplied XAUUSD quote at or after the signal timestamp: ask for long, bid for short, plus adverse entry slippage.
+- The actual simulated fill must still offer at least 2.3R to the signal target after spread and slippage.
+- Position sizing uses a separate fixed paper equity, 0.5% maximum risk budget, the configured contract value, lot step and minimum lot. If the minimum lot would exceed the risk cap, the entry is rejected.
+- Exits use executable bid for long positions and ask for short positions, plus adverse exit slippage.
+- Stop is evaluated before target. Tick quotes determine order when available. If only OHLC fallback is available and both levels are touched, stop-first is assumed.
+- SQLite stores open/closed paper trades and event records. Open trades are restored after restart.
+- Commission defaults to zero only as an explicit unverified assumption; slippage and spread limits are configurable and frozen in the test database. Use a new test database if assumptions change.
+
+Focused tests:
+```powershell
+py -m pytest tests/test_smr1_forward_execution.py tests/test_smr1_forward_arms.py tests/test_smr1_forward_feed.py -v
+```
+
+This module is not yet wired into the MT5 feed polling loop. Do not start the live collector for strategy testing until Phase 4 integration, end-to-end tests, and supervised dry-run are complete.
