@@ -31,7 +31,7 @@ All limits are ceilings, not targets or guarantees.
 
 The aggregate 1.00% cap applies across both markets, not separately to each account. Two positions each sized at the full 0.50% consume the entire KSE risk budget. Any additional position must be sized from the remaining portfolio risk room; otherwise it is rejected. The three-per-market limit is only a position-count ceiling and does not authorize six full-risk positions.
 
-**Implementation blocker:** the current `AccountSnapshot` and `RiskLimits` risk calculation are per-account/per-market. They do not enforce one aggregate cap across the separate MT5 and Binance accounts. A central KSE portfolio-risk ledger/coordinator must reserve and reconcile risk atomically across both market books before any KSE candidate can be approved. Until that exists, KSE entries remain disabled.
+**Implementation status:** a thread-safe, in-memory KSE portfolio reservation component and unit tests have been added in `trading/kse/risk.py`. It is not yet connected to the pre-trade evaluator or paper ledgers, and it is not a durable/distributed lock: it is safe only as a single-process component. A durable, cross-process coordinator with atomic persistence, restart reconciliation, and integration into every KSE approval path is still required before KSE candidates can be approved. Until then, KSE entries remain disabled.
 
 SMR-1's separately approved 1.00% per-trade setting must not be implemented by raising a global ceiling that silently permits KSE to exceed 0.50%. Risk permissions must be strategy-scoped, validated by the central deterministic risk authority, and covered by regression tests. The overall KSE aggregate cap remains 1.00%.
 
