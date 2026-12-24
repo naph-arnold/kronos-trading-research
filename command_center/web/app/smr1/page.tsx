@@ -101,7 +101,7 @@ export default function SMR1Page() {
           <Stat label="Arm A paper trades" value="—" sub="No recorded executions" />
           <Stat label="Arm B paper trades" value="—" sub="No recorded executions" />
           <Stat label="Net simulated P&L" value="—" sub="Awaiting verified ledger" />
-          <Stat label="Maximum risk / trade" value="0.5%" sub="Hard paper-risk ceiling" />
+          <Stat label="Maximum risk / trade" value="1.0%" sub="Hard paper-risk ceiling" />
         </div>
         <div className="border-t border-line px-4 py-3 text-xs text-mute">Results will populate only from the persistent SMR-1 paper ledger after the feed dispatcher, strategy state recovery and execution integration are completed and tested.</div>
       </Panel>
