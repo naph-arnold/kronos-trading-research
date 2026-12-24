@@ -29,6 +29,8 @@ def test_smr1_does_not_require_external_h4_m15_context():
     signals = router.dispatch(
         bar(),
         {"smr1_m1_retest": StrategyContext({
+            "prior_session_id": "tokyo:2026-12-23",
+            "liquidity_validated_at_utc": "2026-12-24T13:00:00+00:00",
             "prior_session_high": 2020,
             "prior_session_low": 1980,
             "prior_session_high_untouched": True,
@@ -46,6 +48,8 @@ def test_smr1_rejects_non_xauusd_without_affecting_router():
     router.dispatch(
         bar(symbol="EURUSD"),
         {"smr1_m1_retest": StrategyContext({
+            "prior_session_id": "tokyo:2026-12-23",
+            "liquidity_validated_at_utc": "2026-12-24T13:00:00+00:00",
             "prior_session_high": 2020,
             "prior_session_low": 1980,
             "prior_session_high_untouched": True,
@@ -66,6 +70,8 @@ def test_smr1_rejects_prior_session_level_already_taken_out():
     provider = SMR1Provider()
     with pytest.raises(ValueError, match="untouched prior-session high"):
         provider.on_bar(bar(), StrategyContext({
+            "prior_session_id": "tokyo:2026-12-23",
+            "liquidity_validated_at_utc": "2026-12-24T13:00:00+00:00",
             "prior_session_high": 2020,
             "prior_session_low": 1980,
             "prior_session_high_untouched": False,
