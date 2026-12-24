@@ -174,3 +174,17 @@ py -m pytest tests/test_smr1_forward_session_context.py tests/test_smr1_forward_
 ```
 
 Important integration boundary: the session-context builder currently consumes an in-memory chronological M1 bar sequence. It has not yet been wired to query the live feed SQLite database, and it does not yet establish that every expected post-session minute is present across broker maintenance gaps. Before production of live signals, add a session-calendar-aware data-completeness check and feed-store adapter. If history is incomplete, the context must fail closed rather than claim a level is untouched.
+
+
+## Strict first-MSB opening-range rule
+
+During the 120-minute execution window, the engine identifies only the first structural M1 MSB. Its **closing price** must satisfy the strict inequality:
+
+`ORL < MSB close < ORH`
+
+- A close above ORH, below ORL, or exactly equal to either boundary is rejected.
+- A wick may extend beyond an OR boundary and still qualify if the candle closes strictly back inside the range.
+- The first structural MSB consumes the session's one-MSB opportunity even when rejected for closing outside the range. Later MSBs are ignored; the engine does not substitute a later structure break.
+- A rejected first MSB emits `m1_msb_rejected` with reason `msb_close_outside_opening_range`.
+
+Boundary and wick-reclaim tests are in `tests/test_smr1_forward_arms.py`. This rule applies independently to Arms A and B; M5 confirmation cannot override an invalid M1 MSB.
