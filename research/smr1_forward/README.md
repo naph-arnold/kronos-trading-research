@@ -114,3 +114,24 @@ py -m pytest tests/test_strategy_provider_api.py -v
 ```
 
 The provider API and fault-isolated router are implemented and tested separately. The concrete SMR-1 adapter, H4/M15/M5 SMC+VWAP provider, MT5 dispatcher and strategy-attributed shared paper ledger are still integration work. No live strategy collection should start until those components are connected and end-to-end tested.
+
+
+## Concrete SMR-1 provider adapter
+
+`research/smr1_forward/provider.py` adapts the paired M1/M5 forward engine to the independent provider API.
+
+- Provider ID: `smr1_m1_retest`
+- Subscriptions: completed `1m` and `5m` XAUUSD bars.
+- M1 MSB remains the sole direction-setting signal.
+- Arm A: M1 MSB then M1 retest.
+- Arm B: same M1 MSB, own M5 confirmation filter, then M1 retest.
+- It does not consume an H4/M15 gate or SMC+VWAP context.
+- It requires its own prior-session high/low context for target validation.
+- Strategy events and paper-signal candidates are tagged with this provider ID.
+
+Focused tests:
+```powershell
+py -m pytest tests/test_smr1_provider.py tests/test_strategy_provider_api.py tests/test_smr1_forward_execution.py tests/test_smr1_forward_arms.py tests/test_smr1_forward_feed.py -v
+```
+
+The adapter is not yet connected to the MT5 SQLite feed or paper execution ledger. The separate H4/M15/M5 SMC+VWAP provider is not registered here; it must be ported from its own approved implementation/specification as an independent provider. Do not invent or merge its rules into SMR-1. No forward collection should start until feed dispatch, context provenance, strategy-attributed execution, restart recovery and end-to-end tests are implemented.
