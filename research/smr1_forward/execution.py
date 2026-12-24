@@ -30,13 +30,15 @@ class ExecutionConfig:
     slippage_per_side: Decimal = D("0.02")
     commission_per_lot_round_trip: Decimal = D("0")
     max_spread: Decimal = D("1.00")
+    minimum_reward_to_risk: Decimal = D("2.3")
     currency: str = "USD"
 
     def validate(self):
         if self.paper_equity <= 0 or not (D("0") < self.risk_fraction <= D("0.005")):
             raise ValueError("Paper equity must be positive and risk fraction cannot exceed 0.5%")
         for name in ("contract_value_per_price_unit_per_lot", "lot_step", "min_lot",
-                     "max_lot", "slippage_per_side", "commission_per_lot_round_trip", "max_spread"):
+                     "max_lot", "slippage_per_side", "commission_per_lot_round_trip", "max_spread",
+                     "minimum_reward_to_risk"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} cannot be negative")
         if self.contract_value_per_price_unit_per_lot <= 0 or self.lot_step <= 0 or self.min_lot <= 0:
@@ -126,6 +128,13 @@ class PaperExecution:
         if (side == "long" and not stop < entry < target) or (side == "short" and not target < entry < stop):
             self._event(quote.time, trade_id, "entry_rejected", {"reason": "invalid_levels", "entry": entry,
                                                                  "stop": stop, "target": target})
+            return False
+        risk_distance = abs(entry - stop)
+        reward_distance = (target - entry) if side == "long" else (entry - target)
+        if risk_distance <= 0 or reward_distance / risk_distance < self.config.minimum_reward_to_risk:
+            self._event(quote.time, trade_id, "entry_rejected", {"reason": "actual_fill_rr_below_minimum",
+                         "actual_rr": (reward_distance / risk_distance if risk_distance else D("0")),
+                         "minimum_rr": self.config.minimum_reward_to_risk})
             return False
         try:
             lots, risk_cash = self._size(entry, stop)
