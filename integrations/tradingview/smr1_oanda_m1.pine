@@ -59,8 +59,7 @@ bool lockRangeNow = barstate.isconfirmed and inExecution and not rangeLocked and
 if lockRangeNow
     rangeLocked := true
     if sendAlerts
-        string rangeMsg = str.format('{{"schema_version":1,"secret":"{0}","strategy_id":"SMR1_OANDA_M1","source":"tradingview","source_symbol":"{1}","symbol":"XAUUSD","timeframe":"1m","session":"{2}","session_date":"{3}","event_id":"SMR1-OR-{4}-{5}","event_type":"opening_range_locked","bar_close_ms":{6},"orh":{7},"orl":{8}}}',
-          webhookSecret, syminfo.tickerid, sessionName, str.tostring(sessionKey), str.tostring(sessionKey), str.tostring(time), str.tostring(time_close), str.tostring(orHigh, format.mintick), str.tostring(orLow, format.mintick))
+        string rangeMsg = "{\\"schema_version\\":1,\\"secret\\":\\"" + webhookSecret + "\\",\\"strategy_id\\":\\"SMR1_OANDA_M1\\",\\"source\\":\\"tradingview\\",\\"source_symbol\\":\\"" + syminfo.tickerid + "\\",\\"symbol\\":\\"XAUUSD\\",\\"timeframe\\":\\"1m\\",\\"session\\":\\"" + sessionName + "\\",\\"session_date\\":\\"" + str.tostring(sessionKey) + "\\",\\"event_id\\":\\"SMR1-OR-" + str.tostring(sessionKey) + "-" + str.tostring(time) + "\\",\\"event_type\\":\\"opening_range_locked\\",\\"bar_close_ms\\":" + str.tostring(time_close) + ",\\"orh\\":" + str.tostring(orHigh, format.mintick) + ",\\"orl\\":" + str.tostring(orLow, format.mintick) + "}";
         alert(rangeMsg, alert.freq_once_per_bar_close)
 
 // M1 structure: latest confirmed pivot, first qualifying body-close break only.
@@ -88,8 +87,7 @@ if bullishMsb or bearishMsb
     label.new(bar_index, close, direction == 1 ? "M1 MSB ↑" : "M1 MSB ↓", style=direction == 1 ? label.style_label_up : label.style_label_down, color=direction == 1 ? color.new(color.green, 0) : color.new(color.red, 0), textcolor=color.white)
     if sendAlerts
         string side = direction == 1 ? "long" : "short"
-        string msbMsg = str.format('{{"schema_version":1,"secret":"{0}","strategy_id":"SMR1_OANDA_M1","source":"tradingview","source_symbol":"{1}","symbol":"XAUUSD","timeframe":"1m","session":"{2}","session_date":"{3}","event_id":"SMR1-MSB-{4}-{5}","event_type":"m1_msb","side":"{6}","bar_close_ms":{7},"close":{8},"orh":{9},"orl":{10},"broken_level":{11}}}',
-          webhookSecret, syminfo.tickerid, sessionName, str.tostring(sessionKey), str.tostring(sessionKey), str.tostring(time), side, str.tostring(time_close), str.tostring(close, format.mintick), str.tostring(orHigh, format.mintick), str.tostring(orLow, format.mintick), str.tostring(brokenLevel, format.mintick))
+        string msbMsg = "{\\"schema_version\\":1,\\"secret\\":\\"" + webhookSecret + "\\",\\"strategy_id\\":\\"SMR1_OANDA_M1\\",\\"source\\":\\"tradingview\\",\\"source_symbol\\":\\"" + syminfo.tickerid + "\\",\\"symbol\\":\\"XAUUSD\\",\\"timeframe\\":\\"1m\\",\\"session\\":\\"" + sessionName + "\\",\\"session_date\\":\\"" + str.tostring(sessionKey) + "\\",\\"event_id\\":\\"SMR1-MSB-" + str.tostring(sessionKey) + "-" + str.tostring(time) + "\\",\\"event_type\\":\\"m1_msb\\",\\"side\\":\\"" + side + "\\",\\"bar_close_ms\\":" + str.tostring(time_close) + ",\\"close\\":" + str.tostring(close, format.mintick) + ",\\"orh\\":" + str.tostring(orHigh, format.mintick) + ",\\"orl\\":" + str.tostring(orLow, format.mintick) + ",\\"broken_level\\":" + str.tostring(brokenLevel, format.mintick) + "}";
         alert(msbMsg, alert.freq_once_per_bar_close)
 
 // M1 retest of the broken level, with directional candle-close confirmation.
@@ -100,8 +98,7 @@ if longRetest or shortRetest
     retestSent := true
     if sendAlerts
         string side = longRetest ? "long" : "short"
-        string retestMsg = str.format('{{"schema_version":1,"secret":"{0}","strategy_id":"SMR1_OANDA_M1","source":"tradingview","source_symbol":"{1}","symbol":"XAUUSD","timeframe":"1m","session":"{2}","session_date":"{3}","event_id":"SMR1-RETEST-{4}-{5}","event_type":"m1_retest_candidate","side":"{6}","bar_close_ms":{7},"close":{8},"orh":{9},"orl":{10},"broken_level":{11}}}',
-          webhookSecret, syminfo.tickerid, sessionName, str.tostring(sessionKey), str.tostring(sessionKey), str.tostring(time), side, str.tostring(time_close), str.tostring(close, format.mintick), str.tostring(orHigh, format.mintick), str.tostring(orLow, format.mintick), str.tostring(brokenLevel, format.mintick))
+        string retestMsg = "{\\"schema_version\\":1,\\"secret\\":\\"" + webhookSecret + "\\",\\"strategy_id\\":\\"SMR1_OANDA_M1\\",\\"source\\":\\"tradingview\\",\\"source_symbol\\":\\"" + syminfo.tickerid + "\\",\\"symbol\\":\\"XAUUSD\\",\\"timeframe\\":\\"1m\\",\\"session\\":\\"" + sessionName + "\\",\\"session_date\\":\\"" + str.tostring(sessionKey) + "\\",\\"event_id\\":\\"SMR1-RETEST-" + str.tostring(sessionKey) + "-" + str.tostring(time) + "\\",\\"event_type\\":\\"m1_retest_candidate\\",\\"side\\":\\"" + side + "\\",\\"bar_close_ms\\":" + str.tostring(time_close) + ",\\"close\\":" + str.tostring(close, format.mintick) + ",\\"orh\\":" + str.tostring(orHigh, format.mintick) + ",\\"orl\\":" + str.tostring(orLow, format.mintick) + ",\\"broken_level\\":" + str.tostring(brokenLevel, format.mintick) + "}";
         alert(retestMsg, alert.freq_once_per_bar_close)
 
 // Chart visuals
