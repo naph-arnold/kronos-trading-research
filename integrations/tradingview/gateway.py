@@ -39,6 +39,29 @@ class Alert(BaseModel):
     zone_high: float = Field(gt=0)
 
 
+
+class SMR1Alert(BaseModel):
+    """OANDA TradingView SMR-1 analysis event. Research candidates only."""
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal[1]
+    secret: str = Field(min_length=16, max_length=256)
+    strategy_id: Literal["SMR1_OANDA_M1"]
+    source: Literal["tradingview"]
+    source_symbol: Literal["OANDA:XAUUSD"]
+    symbol: Literal["XAUUSD"]
+    timeframe: Literal["1m"]
+    session: Literal["New York", "Tokyo"]
+    session_date: str = Field(min_length=8, max_length=16)
+    event_id: str = Field(min_length=8, max_length=180)
+    event_type: Literal["opening_range_locked", "m1_msb", "m1_retest_candidate"]
+    bar_close_ms: int = Field(gt=0)
+    side: Literal["long", "short"] | None = None
+    close: float | None = Field(default=None, gt=0)
+    orh: float = Field(gt=0)
+    orl: float = Field(gt=0)
+    broken_level: float | None = Field(default=None, gt=0)
+
+
 app = FastAPI(title="Kronos TradingView Paper Inbox", docs_url=None, redoc_url=None)
 _seen: set[str] = set()
 
@@ -110,6 +133,57 @@ async def receive(request: Request):
         INBOX.parent.mkdir(parents=True, exist_ok=True)
         with INBOX.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        _seen.add(data.event_id)
+    return {"accepted": True, "duplicate": False, "paper_only": True, "orders_possible": False}
+
+
+
+@app.post("/webhook/tradingview/smr1", status_code=202)
+async def receive_smr1(request: Request):
+    """Accept OANDA XAUUSD SMR-1 chart-analysis events; never creates orders."""
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        raise HTTPException(413, "payload too large")
+    try:
+        data = SMR1Alert.model_validate_json(raw)
+    except Exception:
+        raise HTTPException(422, "invalid SMR-1 TradingView payload") from None
+
+    expected = os.environ.get(SECRET_ENV, "")
+    if len(expected) < 32 or not hmac.compare_digest(data.secret, expected):
+        raise HTTPException(401, "invalid webhook secret")
+    if not _EVENT_RE.fullmatch(data.event_id):
+        raise HTTPException(422, "invalid event_id")
+    if data.orl >= data.orh:
+        raise HTTPException(422, "opening range low must be below opening range high")
+    if data.event_type == "opening_range_locked":
+        if data.side is not None or data.close is not None or data.broken_level is not None:
+            raise HTTPException(422, "opening range event contains unexpected signal fields")
+    else:
+        if data.side is None or data.close is None or data.broken_level is None:
+            raise HTTPException(422, "MSB/retest event requires side, close and broken_level")
+        if not data.orl < data.close < data.orh:
+            raise HTTPException(422, "MSB/retest close must be strictly inside opening range")
+        if data.side == "long" and data.broken_level >= data.close:
+            raise HTTPException(422, "long broken level must be below close")
+        if data.side == "short" and data.broken_level <= data.close:
+            raise HTTPException(422, "short broken level must be above close")
+
+    now_ms = int(time.time() * 1000)
+    if data.bar_close_ms > now_ms + 60_000 or data.bar_close_ms < now_ms - 24 * 60 * 60 * 1000:
+        raise HTTPException(422, "alert timestamp outside accepted window")
+
+    record = data.model_dump(exclude={"secret"})
+    record.update({"received_at_ms": now_ms, "source": "tradingview",
+                   "status": "unreviewed_smr1_analysis_event", "paper_only": True})
+    with _LOCK:
+        if data.event_id in _seen:
+            return {"accepted": True, "duplicate": True, "paper_only": True, "orders_possible": False}
+        INBOX.parent.mkdir(parents=True, exist_ok=True)
+        with INBOX.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, separators=(",", ":"), allow_nan=False) + "\\n")
             f.flush()
             os.fsync(f.fileno())
         _seen.add(data.event_id)
