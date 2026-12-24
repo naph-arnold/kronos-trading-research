@@ -91,3 +91,32 @@ def test_config_is_frozen_for_existing_test_database(tmp_path):
     changed = ExecutionConfig(slippage_per_side=D("0.05"))
     with pytest.raises(RuntimeError, match="differs from the registered test"):
         PaperExecution(db, changed)
+
+def test_demo_balance_initializes_paper_equity_once(tmp_path):
+    account = {"is_demo": True, "trade_mode": 0, "balance": 2500.0, "currency": "USD"}
+    engine = PaperExecution.from_verified_demo_account(
+        tmp_path / "demo_equity.sqlite3", account,
+        contract_value_per_price_unit_per_lot=D("100"),
+        lot_step=D("0.01"), min_lot=D("0.01"), max_lot=D("100"))
+    assert engine.config.paper_equity == D("2500.0")
+    assert engine.config.currency == "USD"
+    engine.close()
+
+
+def test_live_account_cannot_initialize_paper_equity(tmp_path):
+    account = {"is_demo": False, "trade_mode": 2, "balance": 2500.0, "currency": "USD"}
+    with pytest.raises(RuntimeError, match="verified MT5 demo"):
+        PaperExecution.from_verified_demo_account(
+            tmp_path / "live_rejected.sqlite3", account,
+            contract_value_per_price_unit_per_lot=D("100"),
+            lot_step=D("0.01"), min_lot=D("0.01"), max_lot=D("100"))
+
+
+def test_demo_equity_and_currency_cannot_be_overridden(tmp_path):
+    account = {"is_demo": True, "trade_mode": 0, "balance": 2500.0, "currency": "USD"}
+    with pytest.raises(ValueError, match="directly from the verified demo account"):
+        PaperExecution.from_verified_demo_account(
+            tmp_path / "override_rejected.sqlite3", account,
+            contract_value_per_price_unit_per_lot=D("100"),
+            lot_step=D("0.01"), min_lot=D("0.01"), max_lot=D("100"),
+            config_overrides={"paper_equity": D("10000")})
