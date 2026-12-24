@@ -156,7 +156,7 @@ def test_first_bearish_msb_at_or_below_orl_is_rejected_and_locks_session(close):
 def test_msb_wick_may_sweep_orh_if_close_reclaims_inside_range():
     engine, state = _engine_with_open_execution_session()
     t = datetime(2026, 12, 1, 14, 10, tzinfo=UTC)
-    bar = make_bar(t, "1m", 2006.0, 2012.0, 2005.5, 2009.0)
+    bar = make_bar(t, "1m", 2005.5, 2012.0, 2005.0, 2009.5)
     engine.on_m1(bar, h4_m15_gate_passed=True,
                  prior_session_high=2100, prior_session_low=1900)
     assert state.msb_seen is True
