@@ -1,0 +1,110 @@
+//@version=6
+indicator("Kronos SMR-1 — OANDA XAUUSD (PAPER RESEARCH)", overlay=true, max_labels_count=200, max_lines_count=100)
+
+// IMPORTANT:
+// Apply to OANDA:XAUUSD on the 1-minute chart.
+// Sessions: New York 08:00–11:00 ET; Tokyo 19:00–22:00 ET; London 02:00–05:00 UTC.
+// First 60 minutes form ORH/ORL; next 120 minutes are execution.
+// This indicator emits research events only. It places no orders.
+
+// ── Inputs
+string nyTz = "America/New_York"
+string sessionName = input.string("New York", "SMR-1 session", options=["New York", "Tokyo", "London (UTC)"])
+string sessionTz = sessionName == "London (UTC)" ? "Etc/UTC" : nyTz
+int swingLen = input.int(2, "M1 swing confirmation bars", minval=1, maxval=5)
+float minBodyFraction = input.float(0.55, "Minimum MSB body / candle range", minval=0.1, maxval=1.0, step=0.05)
+int retestExpiry = input.int(20, "M1 retest expiry bars", minval=1, maxval=60)
+bool showRange = input.bool(true, "Show opening range")
+bool sendAlerts = input.bool(true, "Send webhook research events")
+string webhookSecret = input.string("", "Webhook secret (keep private; never share)")
+
+// London is deliberately fixed at 02:00–05:00 UTC (not UK local time).
+// Tokyo and New York retain their America/New_York clock definitions.
+int startHour = sessionName == "New York" ? 8 : sessionName == "Tokyo" ? 19 : 2
+int observeEndHour = sessionName == "New York" ? 9 : sessionName == "Tokyo" ? 20 : 3
+int sessionEndHour = sessionName == "New York" ? 11 : sessionName == "Tokyo" ? 22 : 5
+
+int h = hour(time, sessionTz)
+int m = minute(time, sessionTz)
+int sessionKey = year(time, sessionTz) * 10000 + month(time, sessionTz) * 100 + dayofmonth(time, sessionTz)
+bool inObservation = (h > startHour or (h == startHour and m >= 0)) and h < observeEndHour
+bool inExecution = h >= observeEndHour and h < sessionEndHour
+bool inSession = inObservation or inExecution
+bool newSession = inObservation and not inObservation[1] or (inObservation and sessionKey != sessionKey[1])
+
+var float orHigh = na
+var float orLow = na
+var bool rangeLocked = false
+var bool firstMsbConsumed = false
+var int msbBar = na
+var float brokenLevel = na
+var int direction = 0
+var bool retestSent = false
+var int activeSessionKey = na
+
+if newSession
+    orHigh := high
+    orLow := low
+    rangeLocked := false
+    firstMsbConsumed := false
+    msbBar := na
+    brokenLevel := na
+    direction := 0
+    retestSent := false
+    activeSessionKey := sessionKey
+else if inObservation and activeSessionKey == sessionKey
+    orHigh := math.max(nz(orHigh, high), high)
+    orLow := math.min(nz(orLow, low), low)
+
+// The 09:00 bar is the first execution-hour bar. The opening range is locked
+// only after the 08:59 candle has closed.
+bool lockRangeNow = barstate.isconfirmed and inExecution and not rangeLocked and not na(orHigh) and not na(orLow)
+if lockRangeNow
+    rangeLocked := true
+    if sendAlerts
+        string rangeMsg = "{\"schema_version\":1,\"secret\":\"" + webhookSecret + "\",\"strategy_id\":\"SMR1_OANDA_M1\",\"source\":\"tradingview\",\"source_symbol\":\"" + syminfo.tickerid + "\",\"symbol\":\"XAUUSD\",\"timeframe\":\"1m\",\"session\":\"" + sessionName + "\",\"session_date\":\"" + str.tostring(sessionKey) + "\",\"event_id\":\"SMR1-OR-" + str.tostring(sessionKey) + "-" + str.tostring(time) + "\",\"event_type\":\"opening_range_locked\",\"bar_close_ms\":" + str.tostring(time_close) + ",\"orh\":" + str.tostring(orHigh, format.mintick) + ",\"orl\":" + str.tostring(orLow, format.mintick) + "}"
+        alert(rangeMsg, alert.freq_once_per_bar_close)
+
+// M1 structure: latest confirmed pivot, first qualifying body-close break only.
+// The MSB candle must close strictly inside the opening range. Wick excursions
+// outside the range are permitted if the candle closes back inside.
+float pivotHigh = ta.pivothigh(high, swingLen, swingLen)
+float pivotLow = ta.pivotlow(low, swingLen, swingLen)
+var float lastSwingHigh = na
+var float lastSwingLow = na
+if not na(pivotHigh)
+    lastSwingHigh := pivotHigh
+if not na(pivotLow)
+    lastSwingLow := pivotLow
+
+float candleRange = math.max(high - low, syminfo.mintick)
+float bodyFraction = math.abs(close - open) / candleRange
+bool bullishMsb = barstate.isconfirmed and inExecution and rangeLocked and not firstMsbConsumed and not na(lastSwingHigh) and close > lastSwingHigh and close > open and bodyFraction >= minBodyFraction and close < orHigh and close > orLow
+bool bearishMsb = barstate.isconfirmed and inExecution and rangeLocked and not firstMsbConsumed and not na(lastSwingLow) and close < lastSwingLow and close < open and bodyFraction >= minBodyFraction and close < orHigh and close > orLow
+
+if bullishMsb or bearishMsb
+    firstMsbConsumed := true
+    msbBar := bar_index
+    direction := bullishMsb ? 1 : -1
+    brokenLevel := bullishMsb ? lastSwingHigh : lastSwingLow
+    label.new(bar_index, close, direction == 1 ? "M1 MSB ↑" : "M1 MSB ↓", style=direction == 1 ? label.style_label_up : label.style_label_down, color=direction == 1 ? color.new(color.green, 0) : color.new(color.red, 0), textcolor=color.white)
+    if sendAlerts
+        string side = direction == 1 ? "long" : "short"
+        string msbMsg = "{\"schema_version\":1,\"secret\":\"" + webhookSecret + "\",\"strategy_id\":\"SMR1_OANDA_M1\",\"source\":\"tradingview\",\"source_symbol\":\"" + syminfo.tickerid + "\",\"symbol\":\"XAUUSD\",\"timeframe\":\"1m\",\"session\":\"" + sessionName + "\",\"session_date\":\"" + str.tostring(sessionKey) + "\",\"event_id\":\"SMR1-MSB-" + str.tostring(sessionKey) + "-" + str.tostring(time) + "\",\"event_type\":\"m1_msb\",\"side\":\"" + side + "\",\"bar_close_ms\":" + str.tostring(time_close) + ",\"close\":" + str.tostring(close, format.mintick) + ",\"orh\":" + str.tostring(orHigh, format.mintick) + ",\"orl\":" + str.tostring(orLow, format.mintick) + ",\"broken_level\":" + str.tostring(brokenLevel, format.mintick) + "}"
+        alert(msbMsg, alert.freq_once_per_bar_close)
+
+// M1 retest of the broken level, with directional candle-close confirmation.
+bool retestWindow = firstMsbConsumed and not na(msbBar) and bar_index > msbBar and bar_index - msbBar <= retestExpiry and not retestSent
+bool longRetest = retestWindow and direction == 1 and low <= brokenLevel and close > brokenLevel and close > open
+bool shortRetest = retestWindow and direction == -1 and high >= brokenLevel and close < brokenLevel and close < open
+if longRetest or shortRetest
+    retestSent := true
+    if sendAlerts
+        string side = longRetest ? "long" : "short"
+        string retestMsg = "{\"schema_version\":1,\"secret\":\"" + webhookSecret + "\",\"strategy_id\":\"SMR1_OANDA_M1\",\"source\":\"tradingview\",\"source_symbol\":\"" + syminfo.tickerid + "\",\"symbol\":\"XAUUSD\",\"timeframe\":\"1m\",\"session\":\"" + sessionName + "\",\"session_date\":\"" + str.tostring(sessionKey) + "\",\"event_id\":\"SMR1-RETEST-" + str.tostring(sessionKey) + "-" + str.tostring(time) + "\",\"event_type\":\"m1_retest_candidate\",\"side\":\"" + side + "\",\"bar_close_ms\":" + str.tostring(time_close) + ",\"close\":" + str.tostring(close, format.mintick) + ",\"orh\":" + str.tostring(orHigh, format.mintick) + ",\"orl\":" + str.tostring(orLow, format.mintick) + ",\"broken_level\":" + str.tostring(brokenLevel, format.mintick) + "}"
+        alert(retestMsg, alert.freq_once_per_bar_close)
+
+// Chart visuals
+plot(showRange and inSession or showRange and rangeLocked ? orHigh : na, "SMR-1 ORH", color=color.new(color.lime, 0), linewidth=2, style=plot.style_linebr)
+plot(showRange and inSession or showRange and rangeLocked ? orLow : na, "SMR-1 ORL", color=color.new(color.red, 0), linewidth=2, style=plot.style_linebr)
+bgcolor(inObservation ? color.new(color.blue, 92) : inExecution ? color.new(color.green, 94) : na)

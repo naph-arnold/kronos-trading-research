@@ -85,3 +85,67 @@ def test_local_consumer_requires_token_and_can_poll(monkeypatch, tmp_path):
     assert len(body["signals"]) == 1
     assert body["signals"][0]["status"] == "unreviewed_paper_candidate"
     assert body["orders_possible"] is False
+
+
+
+def smr1_payload(**changes):
+    row = {
+        "schema_version": 1,
+        "secret": TEST_SECRET,
+        "strategy_id": "SMR1_OANDA_M1",
+        "source": "tradingview",
+        "source_symbol": "OANDA:XAUUSD",
+        "symbol": "XAUUSD",
+        "timeframe": "1m",
+        "session": "New York",
+        "session_date": "20261224",
+        "event_id": f"SMR1-OR-{int(time.time() * 1000)}-test",
+        "event_type": "opening_range_locked",
+        "bar_close_ms": int(time.time() * 1000),
+        "orh": 3649.189,
+        "orl": 3635.852,
+    }
+    row.update(changes)
+    return row
+
+
+def test_smr1_oanda_opening_range_is_accepted_and_secret_removed(monkeypatch, tmp_path):
+    setup_gateway(monkeypatch, tmp_path)
+    result = TestClient(gateway.app).post(
+        "/webhook/tradingview/smr1", json=smr1_payload()
+    )
+    assert result.status_code == 202
+    stored = json.loads(gateway.INBOX.read_text().strip())
+    assert stored["strategy_id"] == "SMR1_OANDA_M1"
+    assert stored["source_symbol"] == "OANDA:XAUUSD"
+    assert stored["event_type"] == "opening_range_locked"
+    assert "secret" not in stored
+    assert stored["paper_only"] is True
+
+
+def test_smr1_rejects_incomplete_or_invalid_range(monkeypatch, tmp_path):
+    setup_gateway(monkeypatch, tmp_path)
+    client = TestClient(gateway.app)
+    assert client.post(
+        "/webhook/tradingview/smr1",
+        json=smr1_payload(orh=3630.0, orl=3640.0),
+    ).status_code == 422
+    assert client.post(
+        "/webhook/tradingview/smr1",
+        json=smr1_payload(source_symbol="EXNESS:XAUUSD"),
+    ).status_code == 422
+    assert not gateway.INBOX.exists()
+
+
+def test_smr1_m1_msb_requires_close_inside_opening_range(monkeypatch, tmp_path):
+    setup_gateway(monkeypatch, tmp_path)
+    row = smr1_payload(
+        event_id=f"SMR1-MSB-{int(time.time() * 1000)}-test",
+        event_type="m1_msb",
+        side="long",
+        close=3650.0,
+        broken_level=3640.0,
+    )
+    result = TestClient(gateway.app).post("/webhook/tradingview/smr1", json=row)
+    assert result.status_code == 422
+    assert not gateway.INBOX.exists()

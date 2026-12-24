@@ -74,3 +74,14 @@ Install `integrations/tradingview/requirements.txt` and run:
 `pytest -q tests/test_tradingview_gateway.py`
 
 A GitHub Actions workflow also runs these focused tests on relevant pushes and pull requests.
+
+
+## SMR-1 OANDA XAUUSD M1 analysis bridge (separate strategy)
+
+The `integrations/tradingview/smr1_oanda_m1.pine` indicator is a separate SMR-1 analysis script. Apply it only to **OANDA:XAUUSD, 1-minute**. It uses `America/New_York` timezone (DST-aware) and supports New York 08:00–11:00 ET, Tokyo 19:00–22:00 ET, and London 02:00–05:00 UTC (fixed UTC, not UK local time). The first 60 minutes build ORH/ORL; the range is locked after the 08:59 candle closes. It emits authenticated, deduplicated research events for the locked range, first qualifying M1 MSB, and M1 retest candidate.
+
+Webhook route: `POST /webhook/tradingview/smr1`.
+
+Do not configure the alert against the currently deployed Render service until this branch has been reviewed, merged into the deployment source and redeployed. The currently deployed service may not contain this route. The alert secret belongs only in the Pine indicator input and Render environment; never commit a real secret. The consumer token must never be placed in Pine.
+
+**Scope/limitations:** This first bridge phase sends OANDA chart-analysis events only. It does not yet implement the paired Arm B M5 confirmation in Pine, the local Windows authenticated polling consumer, Exness quote reconciliation, paper fill simulation, or dashboard data integration. A webhook HTTP 202 only means an event was stored; it is not an approved trade. No order route exists.
