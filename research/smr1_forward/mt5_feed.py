@@ -193,9 +193,10 @@ class LiveFeedCollector:
         return counts
 
     def run_forever(self) -> None:
-        if self.store.get_meta("forward_start_utc") is not None:
-            raise RuntimeError("Database already contains a test. Use a new database for a new pre-registered run.")
-        self.connect_and_verify(initial=True)
+        # Reuse an existing database to resume the same test after a restart.
+        # A separate database path is required to register a genuinely new test.
+        initial = self.store.get_meta("forward_start_utc") is None
+        self.connect_and_verify(initial=initial)
         LOG.info("Collecting %s read-only; database=%s", self.symbol, self.config.database)
         try:
             while True:
