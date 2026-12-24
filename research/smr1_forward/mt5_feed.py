@@ -161,13 +161,15 @@ class LiveFeedCollector:
         self.store.event("connected", json.dumps({"symbol": symbol, "demo": True,
                                                    "server_timezone": self.connector.server_tz.name,
                                                    "reconnect": not initial}))
-        # Only the first connection loads indicator context; it is explicitly tagged warmup.
-        if initial:
+        # Load indicator context until the warmup is complete. If startup was interrupted
+        # part-way through, the next run safely retries; INSERT OR IGNORE prevents duplicates.
+        if self.store.get_meta("warmup_complete") != "true":
             start = datetime.now(UTC) - timedelta(days=self.config.warmup_days)
             for interval in INTERVALS_TO_COLLECT:
                 for item in self.connector.history(symbol, interval, start, datetime.now(UTC)):
                     self.store.add_bar(item, forward_start=self.forward_start)
             self.store.db.commit()
+            self.store.set_meta("warmup_complete", "true")
 
     def poll_once(self) -> dict:
         if not self.connector.connected or self.symbol is None or not self.clock_verified:
