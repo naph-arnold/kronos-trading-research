@@ -273,7 +273,10 @@ class SMR1ForwardArms:
                 self._emit(ForwardEvent(arm, "paper_signal", bar.close_time, state.name,
                                         pending.side, entry))
                 continue
-            if state.msb_seen or not (state.or_low < float(bar.close) < state.or_high):
+            # Only the first structural M1 MSB in the execution window is considered.
+            # Lock the session as soon as that first MSB is identified, even when its
+            # close is outside the OR; later MSBs must not become replacement entries.
+            if state.msb_seen:
                 continue
             if self._body_fraction(bar) < self.params.minimum_body_fraction:
                 continue
@@ -286,10 +289,16 @@ class SMR1ForwardArms:
                 level = swing_low
             else:
                 continue
+            state.msb_seen = True
+            if not (state.or_low < float(bar.close) < state.or_high):
+                self._emit(ForwardEvent(
+                    arm, "m1_msb_rejected", bar.close_time, state.name, side, float(bar.close),
+                    "msb_close_outside_opening_range",
+                ))
+                continue
             body_low, body_high = sorted((float(bar.open), float(bar.close)))
             state.pending = _Pending(side, level, min(level, body_low), max(level, body_high),
                                      msb_time=bar.close_time)
-            state.msb_seen = True
             self._emit(ForwardEvent(arm, "m1_msb", bar.close_time, state.name, side, level))
         return signals
 
