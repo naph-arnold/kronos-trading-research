@@ -71,7 +71,7 @@ Paper execution is implemented in `research/smr1_forward/execution.py`.
 - No MT5 order API is imported or called.
 - Entries use the first supplied XAUUSD quote at or after the signal timestamp: ask for long, bid for short, plus adverse entry slippage.
 - The actual simulated fill must still offer at least 2.3R to the signal target after spread and slippage.
-- Position sizing uses a separate fixed paper equity, 0.5% maximum risk budget, the configured contract value, lot step and minimum lot. If the minimum lot would exceed the risk cap, the entry is rejected.
+- Position sizing uses a separate fixed paper equity, 1.0% maximum risk budget, the configured contract value, lot step and minimum lot. If the minimum lot would exceed the risk cap, the entry is rejected.
 - Exits use executable bid for long positions and ask for short positions, plus adverse exit slippage.
 - Stop is evaluated before target. Tick quotes determine order when available. If only OHLC fallback is available and both levels are touched, stop-first is assumed.
 - SQLite stores open/closed paper trades and event records. Open trades are restored after restart.
