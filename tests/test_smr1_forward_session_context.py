@@ -12,12 +12,12 @@ UTC = timezone.utc
 NY = ZoneInfo("America/New_York")
 
 
-def bars_for_window(start, count, *, high_at=None, low_at=None):
+def bars_for_window(start, count, *, high_at=None, low_at=None, post_session=False):
     result = []
     for i in range(count):
         moment = start + timedelta(minutes=i)
-        high = 2001.0
-        low = 1999.0
+        high = 2000.5 if post_session else 2001.0
+        low = 1999.5 if post_session else 1999.0
         if high_at == i:
             high = 2025.0
         if low_at == i:
@@ -41,7 +41,7 @@ def test_context_uses_previous_session_high_low_and_records_provenance():
     session = preceding_session_window(signal)
     prior = bars_for_window(session.start_utc, 180)
     # Supply a completed post-session bar that does not touch either extreme.
-    after = bars_for_window(session.end_utc, 1)
+    after = bars_for_window(session.end_utc, 1, post_session=True)
     context = build_smr1_session_context(prior + after, signal)
     assert context["prior_session_high"] == 2001.0
     assert context["prior_session_low"] == 1999.0
@@ -55,7 +55,7 @@ def test_context_rejects_high_taken_after_session():
     signal = datetime(2026, 12, 24, 13, 0, tzinfo=UTC)
     session = preceding_session_window(signal)
     prior = bars_for_window(session.start_utc, 180)
-    after = bars_for_window(session.end_utc, 1, high_at=0)
+    after = bars_for_window(session.end_utc, 1, high_at=0, post_session=True)
     context = build_smr1_session_context(prior + after, signal)
     assert context["prior_session_high_untouched"] is False
     assert context["prior_session_low_untouched"] is True
