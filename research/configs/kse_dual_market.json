@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "name": "kse-dual-market-research-scaffold",
+  "strategy_id": "kse-dual-market",
+  "strategy_version": "0.1.0-design",
+  "status": "disabled_pending_strategy_preregistration",
+  "markets": {
+    "xauusd": {
+      "market": "XAUUSD_MT5",
+      "symbol": "XAUUSD",
+      "venue_mode": "mt5_demo_read_only_data"
+    },
+    "btc_usdt": {
+      "market": "BTCUSDT_BINANCE_SPOT",
+      "symbol": "BTCUSDT",
+      "venue_mode": "binance_spot_testnet_long_only",
+      "short_to_open": "reject"
+    }
+  },
+  "timeframes": {
+    "direction_confirmation": "5m_closed_candles",
+    "entry_confirmation": "1m_closed_candles"
+  },
+  "sessions": {
+    "session_filter": "none",
+    "venue_calendar_and_market_health_required": true
+  },
+  "direction": {
+    "allowed": ["long", "short"],
+    "ambiguous_or_conflicting": "no_trade",
+    "m5_rule": "pending_hypothesis_selection"
+  },
+  "entry": {
+    "m1_rule": "pending_hypothesis_selection",
+    "closed_candle_confirmation_required": true
+  },
+  "risk": {
+    "max_per_position_fraction": "0.005",
+    "max_aggregate_open_stop_risk_fraction": "0.01",
+    "aggregate_scope": "combined_xauusd_and_btcusdt_kse_portfolio",
+    "max_open_positions_per_market": 3,
+    "max_open_positions_total": 6,
+    "portfolio_risk_coordinator_required": true
+  },
+  "position_management": {
+    "close_on_setup_invalidation": true,
+    "close_on_confirmed_opposite_m5_direction": true,
+    "close_only_due_to_temporary_negative_pnl": false,
+    "opposite_entry_requires_fresh_m1_confirmation": true,
+    "stop_widening": false,
+    "target_rule": "pending_preregistered_exit_research"
+  },
+  "execution": {
+    "mode": "paper_only",
+    "simulation_only": true,
+    "live_trading_enabled": false,
+    "order_routing_enabled": false,
+    "mql5_ea": false,
+    "shadow_forward_test_authorized": false
+  }
+}
