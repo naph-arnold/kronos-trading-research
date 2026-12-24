@@ -78,7 +78,7 @@ A GitHub Actions workflow also runs these focused tests on relevant pushes and p
 
 ## SMR-1 OANDA XAUUSD M1 analysis bridge (separate strategy)
 
-The `integrations/tradingview/smr1_oanda_m1.pine` indicator is a separate SMR-1 analysis script. Apply it only to **OANDA:XAUUSD, 1-minute**. It uses `America/New_York` timezone (DST-aware) and supports New York 08:00–11:00 ET or Tokyo 19:00–22:00 ET. The first 60 minutes build ORH/ORL; the range is locked after the 08:59 candle closes. It emits authenticated, deduplicated research events for the locked range, first qualifying M1 MSB, and M1 retest candidate.
+The `integrations/tradingview/smr1_oanda_m1.pine` indicator is a separate SMR-1 analysis script. Apply it only to **OANDA:XAUUSD, 1-minute**. It uses `America/New_York` timezone (DST-aware) and supports New York 08:00–11:00 ET, Tokyo 19:00–22:00 ET, and London 02:00–05:00 UTC (fixed UTC, not UK local time). The first 60 minutes build ORH/ORL; the range is locked after the 08:59 candle closes. It emits authenticated, deduplicated research events for the locked range, first qualifying M1 MSB, and M1 retest candidate.
 
 Webhook route: `POST /webhook/tradingview/smr1`.
 
