@@ -26,6 +26,7 @@ def quote(t, bid, ask):
 def test_entry_sizing_respects_one_percent_risk_cap_and_persists(tmp_path):
     db = tmp_path / "paper.sqlite3"
     engine = PaperExecution(db)
+    assert engine.config.risk_fraction == D("0.01")
     t = datetime(2026, 12, 1, 14, 1, tzinfo=UTC)
     assert engine.on_signal(signal(), quote(t, 2000.0, 2000.2))
     trade = next(iter(engine.open_trades.values()))
