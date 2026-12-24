@@ -3,13 +3,14 @@ indicator("Kronos SMR-1 — OANDA XAUUSD (PAPER RESEARCH)", overlay=true, max_la
 
 // IMPORTANT:
 // Apply to OANDA:XAUUSD on the 1-minute chart.
-// New York session: 08:00–11:00 America/New_York.
-// First 60 minutes form ORH/ORL; no MSB/retest events before 09:00.
+// Sessions: New York 08:00–11:00 ET; Tokyo 19:00–22:00 ET; London 02:00–05:00 UTC.
+// First 60 minutes form ORH/ORL; next 120 minutes are execution.
 // This indicator emits research events only. It places no orders.
 
 // ── Inputs
-string tz = "America/New_York"
-string sessionName = input.string("New York", "SMR-1 session", options=["New York", "Tokyo"])
+string nyTz = "America/New_York"
+string sessionName = input.string("New York", "SMR-1 session", options=["New York", "Tokyo", "London (UTC)"])
+string sessionTz = sessionName == "London (UTC)" ? "Etc/UTC" : nyTz
 int swingLen = input.int(2, "M1 swing confirmation bars", minval=1, maxval=5)
 float minBodyFraction = input.float(0.55, "Minimum MSB body / candle range", minval=0.1, maxval=1.0, step=0.05)
 int retestExpiry = input.int(20, "M1 retest expiry bars", minval=1, maxval=60)
@@ -17,13 +18,15 @@ bool showRange = input.bool(true, "Show opening range")
 bool sendAlerts = input.bool(true, "Send webhook research events")
 string webhookSecret = input.string("", "Webhook secret (keep private; never share)")
 
-int startHour = sessionName == "New York" ? 8 : 19
-int observeEndHour = sessionName == "New York" ? 9 : 20
-int sessionEndHour = sessionName == "New York" ? 11 : 22
+// London is deliberately fixed at 02:00–05:00 UTC (not UK local time).
+// Tokyo and New York retain their America/New_York clock definitions.
+int startHour = sessionName == "New York" ? 8 : sessionName == "Tokyo" ? 19 : 2
+int observeEndHour = sessionName == "New York" ? 9 : sessionName == "Tokyo" ? 20 : 3
+int sessionEndHour = sessionName == "New York" ? 11 : sessionName == "Tokyo" ? 22 : 5
 
-int h = hour(time, tz)
-int m = minute(time, tz)
-int sessionKey = year(time, tz) * 10000 + month(time, tz) * 100 + dayofmonth(time, tz)
+int h = hour(time, sessionTz)
+int m = minute(time, sessionTz)
+int sessionKey = year(time, sessionTz) * 10000 + month(time, sessionTz) * 100 + dayofmonth(time, sessionTz)
 bool inObservation = (h > startHour or (h == startHour and m >= 0)) and h < observeEndHour
 bool inExecution = h >= observeEndHour and h < sessionEndHour
 bool inSession = inObservation or inExecution
