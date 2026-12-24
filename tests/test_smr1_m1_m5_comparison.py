@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -7,7 +7,7 @@ from research.smr1_m1_m5_comparison import M1Candidate, m5_confirmation
 
 
 def stamp(minute):
-    return datetime(2026, 12, 1, 13, minute, tzinfo=timezone.utc)
+    return datetime(2026, 12, 1, 13, 0, tzinfo=timezone.utc) + timedelta(minutes=minute)
 
 
 def m5(minute, o, h, l, c):
@@ -19,28 +19,27 @@ def candidate():
     return M1Candidate("newyork", "long", stamp(1), stamp(24), 2.3)
 
 
-def test_requires_completed_m5_body_close_beyond_confirmed_swing():
-    bars = [
-        m5(0, 100, 102, 99, 101),
-        m5(5, 101, 103, 100, 102),
-        m5(10, 102, 104, 101, 103),
-        m5(15, 103, 105, 102, 104),
-        m5(20, 104, 106, 103, 105),
+def history_with_confirmed_high(*, breakout_close):
+    # A swing high at minute -10 is confirmed by the completed minute-0 bar.
+    return [
+        m5(-20, 100, 102, 99, 101),
+        m5(-15, 101, 103, 100, 102),
+        m5(-10, 102, 105, 101, 103),
+        m5(-5, 103, 104, 102, 103),
+        m5(0, 103, 104, 102, 103),
+        m5(5, 103, 106, 102, breakout_close),
     ]
-    result = m5_confirmation(candidate(), bars)
+
+
+def test_requires_completed_m5_body_close_beyond_confirmed_swing():
+    result = m5_confirmation(candidate(), history_with_confirmed_high(breakout_close=105))
     assert result.accepted
     assert result.reason == "same_direction_m5_body_close"
 
 
 def test_wick_only_break_does_not_confirm():
-    bars = [
-        m5(0, 100, 102, 99, 101),
-        m5(5, 101, 103, 100, 102),
-        m5(10, 102, 104, 101, 103),
-        m5(15, 103, 105, 102, 104),
-        m5(20, 104, 107, 103, 105),
-    ]
-    assert not m5_confirmation(candidate(), bars).accepted
+    result = m5_confirmation(candidate(), history_with_confirmed_high(breakout_close=104))
+    assert not result.accepted
 
 
 def test_rejects_non_m5_bars():
