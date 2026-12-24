@@ -107,6 +107,32 @@ class PaperExecution:
             raise ValueError("Calculated paper risk exceeds configured risk cap")
         return lots, planned_risk
 
+    @classmethod
+    def from_verified_demo_account(cls, database: Path, account: dict, *,
+                                   contract_value_per_price_unit_per_lot: Decimal,
+                                   lot_step: Decimal, min_lot: Decimal, max_lot: Decimal,
+                                   config_overrides: dict | None = None) -> "PaperExecution":
+        """Create a paper ledger from the verified demo balance; never reads credentials or places orders.
+
+        The balance is captured once for this test ID. Subsequent equity changes come only from
+        this ledger's simulated net P&L, not from demo-account trading activity.
+        """
+        if account.get("is_demo") is not True or account.get("trade_mode") != 0:
+            raise RuntimeError("Paper equity may only be initialized from a verified MT5 demo account")
+        if not account.get("currency") or not account.get("balance") or float(account["balance"]) <= 0:
+            raise RuntimeError("Demo account balance/currency unavailable; refusing paper-test initialization")
+        overrides = dict(config_overrides or {})
+        if "paper_equity" in overrides or "currency" in overrides:
+            raise ValueError("Paper equity and currency must come directly from the verified demo account")
+        config = ExecutionConfig(
+            paper_equity=D(str(account["balance"])),
+            currency=str(account["currency"]),
+            contract_value_per_price_unit_per_lot=D(str(contract_value_per_price_unit_per_lot)),
+            lot_step=D(str(lot_step)), min_lot=D(str(min_lot)), max_lot=D(str(max_lot)),
+            **overrides,
+        )
+        return cls(database, config)
+
     @staticmethod
     def _trade_id(signal: PaperSignal) -> str:
         return f"{signal.arm}:{signal.session}:{signal.signal_time.isoformat()}"
