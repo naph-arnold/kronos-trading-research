@@ -154,3 +154,23 @@ Focused tests:
 ```powershell
 py -m pytest tests/test_smr1_forward_liquidity.py tests/test_smr1_provider.py -v
 ```
+
+
+## Automatic prior-session context service
+
+`research/smr1_forward/session_context.py` selects the immediately preceding completed SMR-1 strategy session using the New York timezone and DST-aware session boundaries. It uses the strategy's defined windows (Tokyo 19:00-22:00 ET and New York 08:00-11:00 ET), computes the completed window's M1 high/low, and checks supplied completed post-session M1 bars for touches before the signal timestamp.
+
+The returned context includes:
+- source session ID/name and UTC start/end;
+- high and low;
+- independent untouched flags;
+- validation timestamp.
+
+The SMR-1 provider requires the provenance fields and both untouched flags. Missing or invalid context fails closed. No older-session fallback is permitted.
+
+Focused tests:
+```powershell
+py -m pytest tests/test_smr1_forward_session_context.py tests/test_smr1_forward_liquidity.py tests/test_smr1_provider.py -v
+```
+
+Important integration boundary: the session-context builder currently consumes an in-memory chronological M1 bar sequence. It has not yet been wired to query the live feed SQLite database, and it does not yet establish that every expected post-session minute is present across broker maintenance gaps. Before production of live signals, add a session-calendar-aware data-completeness check and feed-store adapter. If history is incomplete, the context must fail closed rather than claim a level is untouched.
