@@ -58,7 +58,7 @@ def test_smr1_rejects_non_xauusd_without_affecting_router():
 
 def test_smr1_requires_its_own_target_context():
     provider = SMR1Provider()
-    with pytest.raises(ValueError, match="prior_session_high"):
+    with pytest.raises(ValueError, match="untouched prior-session high"):
         provider.on_bar(bar(), StrategyContext())
 
 
