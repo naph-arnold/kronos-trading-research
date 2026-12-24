@@ -135,7 +135,7 @@ class LiveFeedCollector:
         self.forward_start = datetime.now(UTC)
         self.clock_verified = False
 
-    def connect_and_verify(self) -> None:
+    def connect_and_verify(self, *, initial: bool = False) -> None:
         account = self.connector.connect()
         if account.get("is_demo") is not True or account.get("trade_mode") != 0:
             self.connector.shutdown()
@@ -150,15 +150,25 @@ class LiveFeedCollector:
         self.store.set_meta("symbol", symbol)
         self.store.set_meta("server_timezone", self.connector.server_tz.name)
         self.store.set_meta("clock_verified_at_utc", datetime.now(UTC).isoformat())
-        self.store.set_meta("forward_start_utc", self.forward_start.isoformat())
+        if initial:
+            self.forward_start = datetime.now(UTC)
+            self.store.set_meta("forward_start_utc", self.forward_start.isoformat())
+        else:
+            stored_start = self.store.get_meta("forward_start_utc")
+            if stored_start is None:
+                self.connector.shutdown()
+                raise RuntimeError("Existing test database has no pre-registered forward start")
+            self.forward_start = datetime.fromisoformat(stored_start)
         self.store.event("connected", json.dumps({"symbol": symbol, "demo": True,
-                                                   "server_timezone": self.connector.server_tz.name}))
-        # Initial context is tagged warmup and is never counted as forward observations.
-        start = datetime.now(UTC) - timedelta(days=self.config.warmup_days)
-        for interval in INTERVALS_TO_COLLECT:
-            for item in self.connector.history(symbol, interval, start, datetime.now(UTC)):
-                self.store.add_bar(item, forward_start=self.forward_start)
-        self.store.db.commit()
+                                                   "server_timezone": self.connector.server_tz.name,
+                                                   "reconnect": not initial}))
+        # Only the first connection loads indicator context; it is explicitly tagged warmup.
+        if initial:
+            start = datetime.now(UTC) - timedelta(days=self.config.warmup_days)
+            for interval in INTERVALS_TO_COLLECT:
+                for item in self.connector.history(symbol, interval, start, datetime.now(UTC)):
+                    self.store.add_bar(item, forward_start=self.forward_start)
+            self.store.db.commit()
 
     def poll_once(self) -> dict:
         if not self.connector.connected or self.symbol is None or not self.clock_verified:
@@ -185,7 +195,7 @@ class LiveFeedCollector:
     def run_forever(self) -> None:
         if self.store.get_meta("forward_start_utc") is not None:
             raise RuntimeError("Database already contains a test. Use a new database for a new pre-registered run.")
-        self.connect_and_verify()
+        self.connect_and_verify(initial=True)
         LOG.info("Collecting %s read-only; database=%s", self.symbol, self.config.database)
         try:
             while True:
@@ -197,7 +207,7 @@ class LiveFeedCollector:
                     LOG.exception("Feed poll failed; no strategy decisions are permitted during this interval")
                     self.connector.shutdown()
                     time.sleep(3)
-                    self.connect_and_verify()
+                    self.connect_and_verify(initial=False)
                 time.sleep(self.config.poll_seconds)
         except KeyboardInterrupt:
             self.store.event("stopped", "KeyboardInterrupt")
