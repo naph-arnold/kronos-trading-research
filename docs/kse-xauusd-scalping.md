@@ -48,11 +48,32 @@ SMR-1's separately approved 1.00% per-trade setting must not raise KSE's 0.50% p
 
 ## 4. Candidate signal hypotheses — not selected
 
-The approved framework is M5 direction confirmation plus M1 entry confirmation. Exact signal definitions have not yet been approved. Research these alternatives without silently enabling one:
+The approved framework is M5 direction confirmation plus M1 entry confirmation. Three causal candidate generators are now implemented in `trading/kse/signals.py`; they return independent candidate sets and do not select, rank, combine, or execute them.
 
-1. **M5 swing-structure continuation:** confirmed M5 swing break with body-close displacement; M1 pullback/retest and directional close.
-2. **M5 trend-regime pullback:** M5 EMA slope/alignment plus confirmed swing structure; M1 pullback to a pre-defined structure/average zone and directional close.
-3. **M5 range expansion / breakout retest:** M5 volatility compression then confirmed range break; M1 retest and close in the breakout direction.
+### Candidate A — swing-break continuation
+
+- M5 uses confirmed fractal swings with two bars on each side; a swing is unavailable until the right-side confirmation bars have closed.
+- A bullish/bearish M5 close must cross the last previously confirmed swing level, have a body at least 0.60 ATR(14), and close in the outer 25% of the candle range.
+- Within the next 12 completed M1 candles, require a retest within 0.20 M1 ATR of the broken level and a directional M1 close back beyond it.
+- Stop reference: the extreme of the current and prior four completed M1 candles, buffered by 0.10 ATR.
+
+### Candidate B — trend-regime pullback
+
+- M5 direction requires EMA(20)/EMA(50) alignment, a rising/falling EMA(20) over three M5 bars, price on the correct side of EMA(20), and confirmed higher-high/higher-low or lower-high/lower-low structure (two-bar fractal confirmation).
+- M1 requires a pullback to within 0.20 ATR(14) of EMA(21), then a directional candle close back across EMA(21).
+- Stop reference: the extreme of the current and prior four completed M1 candles, buffered by 0.10 ATR.
+
+### Candidate C — range expansion and retest
+
+- M5 compression requires the median range of the prior six candles to be no more than 75% of the median range of the preceding 24 candles.
+- The breakout candle must close beyond the prior 12-candle high/low, have range at least 1.20 ATR(14), body at least 0.70 ATR(14), and close in the outer 25% of its range.
+- Within the next 12 completed M1 candles, require a retest within 0.20 M1 ATR of the breakout level and a directional close back beyond it.
+- Stop reference: the extreme of the current and prior four completed M1 candles, buffered by 0.10 ATR.
+
+### Shared provisional assumptions
+
+All candidates currently use a 1.5R gross target, 1.0 minimum net reward-to-risk filter, 60-minute maximum hold, 0.5 ATR minimum stop distance, and closed-candle-only inputs. These are experiment defaults, not approved live rules. Costs and actual broker contract specifications must be applied in the simulator. Candidate parameters must be pre-registered before historical comparison.
+
 
 Pre-register definitions, parameter ranges, stops, exits, expiry, and acceptance thresholds before testing. Select only on training data, freeze parameters, and evaluate once on untouched out-of-sample data. Report trade count, expectancy in R, profit factor, max drawdown, exposure, MAE/MFE, costs, and results by session and volatility regime. Reject candidates that fail the pre-registered criteria; do not tune on the holdout.
 
@@ -70,7 +91,7 @@ Pre-register definitions, parameter ranges, stops, exits, expiry, and acceptance
 
 1. Complete the XAUUSD-only risk gate and unit tests.
 2. Integrate atomic risk reservation into every KSE approval and paper-ledger path.
-3. Implement the isolated M5/M1 candidate generators and deterministic synthetic tests.
+3. Implement the isolated M5/M1 candidate generators and deterministic synthetic tests. (Initial three-hypothesis implementation is now committed.)
 4. Run causal, cost-aware historical tests for each pre-registered candidate.
 5. Freeze the selected candidate and evaluate on untouched holdout data.
 6. Only after separate explicit approval, consider a read-only/demo forward-test harness.
