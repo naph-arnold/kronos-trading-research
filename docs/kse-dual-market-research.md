@@ -1,91 +1,90 @@
-# Kronos Scalping Engine (KSE) — research specification
+# Kronos Gold Scalping Engine — XAUUSD research specification
 
-Status: **design scaffold only; strategy hypotheses are not approved or enabled**.
+Status: **design and risk-control foundation only; signal rules are not approved or enabled**.
 Branch: `research/kse-dual-market-foundation-20261224`
-Base: `feat/smr1-v11-m5-m1-fvg` at `c8ce06918a044540cac56fde9fc71325aea9d7f0`.
+Base: `feat/smr1-v11-m5-m1-fvg`.
 
 ## 1. Purpose and isolation
 
-KSE is a separate, session-independent scalping research engine for XAUUSD and BTC/USDT. It must not import, mutate, or share strategy state with SMR-1. Shared deterministic risk checks may be reused only after the portfolio-risk boundary described below is implemented and tested.
+KSE is a standalone XAUUSD scalping research engine. It must not import, mutate, or share strategy state with SMR-1. The engine is restricted to gold; BTC/USDT and all other markets are out of scope.
 
-- Markets: XAUUSD (MT5) and BTC/USDT (Binance).
-- Direction: BUY and SELL candidates.
-- Direction timeframe: closed M5 candles.
-- Entry timeframe: closed M1 candles.
-- Sessions: no session whitelist; trade only when the relevant venue is open and all market-health/event guards pass.
-- If M5 direction is absent, ambiguous, stale, or conflicting, KSE emits no candidate.
+- Market: XAUUSD on the existing MT5 demo/read-only data path.
+- Direction: BUY and SELL.
+- Direction timeframe: fully closed M5 candles.
+- Entry timeframe: fully closed M1 candles.
+- Sessions: no strategy session whitelist. Evaluate Tokyo, London, New York, overlaps, and other tradeable periods only when the broker's verified XAUUSD calendar, data-health checks, spread limits, and event guards permit.
+- If M5 direction is absent, ambiguous, stale, or conflicting, emit no candidate.
 - M1 must independently confirm the entry; an M5 bias alone is never an entry.
-- Positions are exited when the originating setup is structurally invalidated or a confirmed opposite M5 direction is present. A temporary unrealized loss alone is not an exit condition. Any opposite-side entry requires a fresh M1 confirmation and a fresh risk approval.
+- Close a position when its setup is structurally invalidated or a confirmed opposite M5 direction appears. A temporary unrealized loss alone is not an exit condition. Any opposite-side entry requires fresh M1 confirmation and fresh risk approval.
 
 ## 2. Risk contract
 
 All limits are ceilings, not targets or guarantees.
 
-| Control | KSE limit |
+| Control | XAUUSD KSE limit |
 |---|---:|
-| Intended risk per position | 0.50% of equity maximum |
-| Aggregate open KSE stop risk | 1.00% of KSE portfolio equity maximum |
-| Maximum open positions per market | 3 |
-| Maximum theoretical position count | 3 XAUUSD + 3 BTC/USDT |
+| Maximum intended risk per position | 0.50% of account equity |
+| Maximum aggregate open stop risk | 1.00% of account equity |
+| Maximum open positions | 3 |
+| Direction | Long and short |
 | Execution mode | Research / paper only |
 
-The aggregate 1.00% cap applies across both markets, not separately to each account. Two positions each sized at the full 0.50% consume the entire KSE risk budget. Any additional position must be sized from the remaining portfolio risk room; otherwise it is rejected. The three-per-market limit is only a position-count ceiling and does not authorize six full-risk positions.
+Three positions is a hard count ceiling, not permission to use three full-risk positions. Two positions at 0.50% each consume the entire 1.00% aggregate budget; any further position must fit within remaining risk room or be rejected.
 
-**Implementation status:** a thread-safe, in-memory KSE portfolio reservation component and unit tests have been added in `trading/kse/risk.py`. It is not yet connected to the pre-trade evaluator or paper ledgers, and it is not a durable/distributed lock: it is safe only as a single-process component. A durable, cross-process coordinator with atomic persistence, restart reconciliation, and integration into every KSE approval path is still required before KSE candidates can be approved. Until then, KSE entries remain disabled.
+A durable SQLite-backed XAUUSD reservation gate is implemented in `trading/kse/risk.py`. It uses SQLite write transactions to serialize reservations and persists open-position risk and pending reservations. Each process must reconcile a complete authoritative account snapshot before it can reserve. The database must be on a single host with reliable local filesystem locking; do not put SQLite on an unsupported network filesystem or treat it as a distributed database.
 
-SMR-1's separately approved 1.00% per-trade setting must not be implemented by raising a global ceiling that silently permits KSE to exceed 0.50%. Risk permissions must be strategy-scoped, validated by the central deterministic risk authority, and covered by regression tests. The overall KSE aggregate cap remains 1.00%.
+**Integration blocker:** the coordinator is not yet wired into every KSE pre-trade approval and paper-position lifecycle path. KSE must remain disabled until approval, reservation, open-position recording, rejection release, close reconciliation, restart recovery, and risk-engine checks are integrated and tested end to end.
 
-## 3. Venue constraints
+SMR-1's separately approved 1.00% per-trade setting must not raise KSE's 0.50% per-position ceiling. Risk permissions remain strategy-scoped.
 
-- XAUUSD remains on the existing MT5 demo/read-only data path. Verify the broker's contract, tick value, commission, spread, stop distance, and session calendar before any simulation uses venue-specific assumptions.
-- The existing BTC/USDT adapter is Binance Spot and long/flat only. It cannot represent a short-to-open trade. KSE SELL research may be simulated in a venue-neutral paper ledger, but Binance Spot Testnet must reject short candidates. Do not pretend a Spot sell is a short. A separately approved short-capable demo instrument/venue is required before venue-specific short testing.
-- No production credentials, live order routes, broker concealment, MQL5 EA, or production deployment.
+## 3. Market and data safeguards
 
-## 4. Candidate strategy hypotheses (not selected)
+- Verify the broker's XAUUSD contract size, tick value, tick size, commission, spread, stop distance, margin, and session calendar before venue-specific simulation.
+- Use closed M5 and M1 candles only; no lookahead or intrabar signal confirmation.
+- Reject stale, missing, duplicated, out-of-order, or inconsistent market data.
+- Require a verified XAUUSD trading calendar and deterministic economic-event blackout data.
+- Include spread, round-trip fees, slippage allowance, and contract-value conversion in every simulated result.
+- No trade if costs, account equity, open-position stop risk, or broker state are unknown.
 
-The user has approved the M5-direction/M1-entry framework, but has not approved exact definitions for confirmed direction, M1 trigger, stop placement, target, or expiry. Therefore these alternatives are research candidates only:
+## 4. Candidate signal hypotheses — not selected
 
-1. **M5 swing-structure continuation:** M5 confirmed swing break with body-close displacement establishes direction; M1 pullback/retest plus directional close confirms entry.
-2. **M5 trend-regime pullback:** M5 EMA slope/alignment and confirmed swing structure establish direction; M1 pullback to a pre-defined moving-average/structure zone plus directional close confirms entry.
-3. **M5 range expansion / breakout retest:** M5 volatility compression followed by a confirmed range break establishes direction; M1 retest and close back in the breakout direction confirms entry.
+The approved framework is M5 direction confirmation plus M1 entry confirmation. Exact signal definitions have not yet been approved. Research these alternatives without silently enabling one:
 
-No candidate is enabled by this document. Each must be fully specified and pre-registered before development/holdout evaluation. Candidate selection must use training data only, then frozen parameters and untouched out-of-sample evaluation. Compare net-of-cost results against matched controls and report trade count, expectancy in R, profit factor, drawdown, exposure, adverse/favourable excursion, spread, fees, slippage, and performance by market/regime. Reject candidates that do not meet pre-registered criteria; do not tune on the holdout.
+1. **M5 swing-structure continuation:** confirmed M5 swing break with body-close displacement; M1 pullback/retest and directional close.
+2. **M5 trend-regime pullback:** M5 EMA slope/alignment plus confirmed swing structure; M1 pullback to a pre-defined structure/average zone and directional close.
+3. **M5 range expansion / breakout retest:** M5 volatility compression then confirmed range break; M1 retest and close in the breakout direction.
 
-## 5. Required signal and lifecycle states
+Pre-register definitions, parameter ranges, stops, exits, expiry, and acceptance thresholds before testing. Select only on training data, freeze parameters, and evaluate once on untouched out-of-sample data. Report trade count, expectancy in R, profit factor, max drawdown, exposure, MAE/MFE, costs, and results by session and volatility regime. Reject candidates that fail the pre-registered criteria; do not tune on the holdout.
 
-A KSE candidate lifecycle should be explicit and auditable:
+## 5. Position lifecycle
 
 `NO_DIRECTION → M5_DIRECTION_CONFIRMED → WAITING_FOR_M1_CONFIRMATION → CANDIDATE → RISK_APPROVED / RISK_REJECTED → PAPER_OPEN → INVALIDATED / OPPOSITE_DIRECTION / TARGET / STOP / EXPIRED`
 
-- Use only fully closed M5/M1 candles; no lookahead.
-- Record source timestamps, candle IDs, direction evidence, entry evidence, stop rationale, strategy version, and cost assumptions.
-- Deduplicate by strategy/version/market/side/source M1 close.
-- Never reverse automatically. Close/mark the existing paper position first; require a new direction and M1 entry confirmation for a new opposite position.
-- Unknown open-position stop risk, stale market data, unreconciled books, missing instrument costs, or unavailable portfolio-risk state must fail closed.
+- Deduplicate by strategy/version/side/source M1 close.
+- Record source candle timestamps, direction and entry evidence, stop rationale, strategy version, and cost assumptions.
+- Never reverse automatically. Close or mark the existing paper position first; require a new M5 direction and M1 confirmation for the opposite side.
+- Stops are structural and fixed at candidate creation; never widen a stop.
+- Risk sizing rounds down to venue increments. Reject if minimum volume exceeds the approved risk budget.
 
-## 6. Position sizing and exits
+## 6. Implementation gates
 
-- Stop must be structural and fixed at candidate creation; no stop widening.
-- Position size is rounded down to venue increments. Reject if the venue minimum exceeds the approved risk budget.
-- Risk sizing must include spread, fees/commission, slippage allowance, and instrument contract values.
-- No fixed reward:risk value is selected yet. Compare a small pre-registered set of exit hypotheses in training data, then freeze one for holdout evaluation.
-- Close conditions are setup invalidation or a confirmed opposite M5 direction. A temporary negative P&L is not sufficient by itself.
+1. Complete the XAUUSD-only risk gate and unit tests.
+2. Integrate atomic risk reservation into every KSE approval and paper-ledger path.
+3. Implement the isolated M5/M1 candidate generators and deterministic synthetic tests.
+4. Run causal, cost-aware historical tests for each pre-registered candidate.
+5. Freeze the selected candidate and evaluate on untouched holdout data.
+6. Only after separate explicit approval, consider a read-only/demo forward-test harness.
 
-## 7. Implementation gates
+No live orders, production credentials, MQL5 EA, production deployment, or forward test are authorized by this specification.
 
-1. Implement the isolated KSE signal research module and tests without enabling trading.
-2. Add the strategy-scoped risk permissions and cross-market portfolio-risk coordinator; test concurrent reservations, restart/reconciliation, unknown risk, and race conditions.
-3. Implement separate XAUUSD and BTC/USDT paper ledgers. Keep BTC Spot SELL-to-open rejected.
-4. Build candidate generators and run deterministic synthetic tests plus causal historical backtests.
-5. Pre-register the winning candidate and untouched holdout criteria.
-6. Only after explicit approval, consider a read-only/demo forward-test harness. This specification does not authorize starting any runner or sending orders.
+## 7. Acceptance criteria
 
-## 8. Acceptance criteria
-
-- SMR-1 tests and frozen strategy files remain unchanged by KSE changes.
-- KSE max intended per-position risk never exceeds 0.50%.
-- KSE combined open stop risk across both markets never exceeds 1.00%.
-- At most three open positions per market.
-- Ambiguous M5 direction, missing M1 confirmation, stale data, unverified costs, and unknown portfolio risk all produce no trade.
-- BTC/USDT Spot rejects short-to-open candidates.
-- No live order capability is introduced.
+- KSE only accepts `Market.XAUUSD_MT5`; all other markets are rejected.
+- Per-position intended risk never exceeds 0.50%.
+- Aggregate open stop risk never exceeds 1.00%.
+- At most three XAUUSD positions/reservations are counted.
+- Unreconciled state, duplicate reservations, unknown stop risk, stale data, missing costs, or unavailable risk state fail closed.
+- Concurrent reservations cannot exceed the aggregate cap.
+- Restart requires authoritative reconciliation before new reservations.
+- SMR-1 strategy logic and state remain isolated and unchanged.
+- KSE remains disabled until all integration and validation gates pass.

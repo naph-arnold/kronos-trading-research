@@ -127,8 +127,8 @@ def test_unknown_strategy_cannot_inherit_smr1_one_percent_cap():
     assert "0.005" in reasons_text(decision)
 
 
-def test_kse_strategy_remains_limited_to_half_percent():
-    signal = xau_signal(strategy_id="kse-dual-market", strategy_version="0.1.0")
+def test_gold_scalper_strategy_remains_limited_to_half_percent():
+    signal = xau_signal(strategy_id="kse-xauusd-scalp", strategy_version="0.1.0")
     decision = run_xau(signal, lim=limits(XAU, risk_fraction=D("0.0051")))
     assert not decision.approved
     assert "risk_fraction" in reasons_text(decision)

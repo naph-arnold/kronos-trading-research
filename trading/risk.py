@@ -32,7 +32,7 @@ HARD_MAX_RISK_FRACTION = Decimal("0.005")
 ABSOLUTE_MAX_RISK_FRACTION = Decimal("0.01")
 STRATEGY_RISK_CAPS = {
     "xau-smr1-v11": Decimal("0.01"),
-    "kse-dual-market": Decimal("0.005"),
+    "kse-xauusd-scalp": Decimal("0.005"),
 }
 MAX_CLOCK_SKEW = timedelta(seconds=2)
 

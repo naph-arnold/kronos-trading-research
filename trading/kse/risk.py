@@ -1,165 +1,194 @@
-"""Atomic, cross-market KSE portfolio-risk reservations (paper/research only).
+"""Durable XAUUSD-only KSE portfolio-risk reservations (research/paper only).
 
-The coordinator is intentionally independent of broker order routing. Callers
-must reconcile a complete, verified snapshot before reserving any risk. The
-snapshot's equity and stop-risk values must already be converted to USD using
-a current, independently verified conversion rate (USDT is not assumed to
-equal USD). This in-memory coordinator fails closed after process restart
-until reconciliation is repeated.
+SQLite serializes writers with BEGIN IMMEDIATE. The database is intended for a
+single host and a local filesystem with reliable SQLite locking; it is not a
+distributed coordinator. A new process must reconcile an authoritative account
+snapshot before it can reserve risk. No broker or order-routing calls occur here.
 """
 from __future__ import annotations
 
+import sqlite3
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
-from threading import RLock
+from pathlib import Path
 
 from trading.common import Market, ValidationError, to_decimal
 
-KSE_MARKETS = frozenset({Market.XAUUSD_MT5, Market.BTCUSDT_BINANCE_SPOT})
+XAU = Market.XAUUSD_MT5
 MAX_POSITION_RISK = Decimal("0.005")
 MAX_PORTFOLIO_RISK = Decimal("0.01")
-MAX_POSITIONS_PER_MARKET = 3
+MAX_OPEN_POSITIONS = 3
 
 
 @dataclass(frozen=True)
-class PortfolioPosition:
+class XAUPosition:
     position_id: str
-    market: Market
-    stop_risk_usd: Decimal
+    stop_risk: Decimal
 
 
 @dataclass(frozen=True)
-class PortfolioSnapshot:
-    """Complete reconciled view of both KSE market books, expressed in USD."""
-
-    equity_usd: Decimal
-    positions: tuple[PortfolioPosition, ...]
+class XAUPortfolioSnapshot:
+    equity: Decimal
+    positions: tuple[XAUPosition, ...]
     reconciled: bool
-    fx_verified: bool
 
     def validate(self) -> None:
-        if not isinstance(self.equity_usd, Decimal) or not self.equity_usd.is_finite() or self.equity_usd <= 0:
-            raise ValidationError("Portfolio equity_usd must be a finite positive Decimal")
+        if not isinstance(self.equity, Decimal) or not self.equity.is_finite() or self.equity <= 0:
+            raise ValidationError("XAUUSD equity must be a finite positive Decimal")
         if type(self.reconciled) is not bool or not self.reconciled:
-            raise ValidationError("Both KSE books must be authoritatively reconciled")
-        if type(self.fx_verified) is not bool or not self.fx_verified:
-            raise ValidationError("USD/USDT conversion must be independently verified")
+            raise ValidationError("XAUUSD account must be authoritatively reconciled")
         if not isinstance(self.positions, tuple):
-            raise ValidationError("Portfolio positions must be a tuple")
+            raise ValidationError("XAUUSD positions must be a tuple")
         seen: set[str] = set()
-        counts = {market: 0 for market in KSE_MARKETS}
-        for pos in self.positions:
-            if not isinstance(pos.market, Market) or pos.market not in KSE_MARKETS:
-                raise ValidationError("Unknown KSE market in portfolio snapshot")
-            if not isinstance(pos.position_id, str) or not pos.position_id.strip():
-                raise ValidationError("Every portfolio position needs an ID")
-            if pos.position_id in seen:
-                raise ValidationError("Duplicate portfolio position ID")
-            seen.add(pos.position_id)
-            if not isinstance(pos.stop_risk_usd, Decimal) or not pos.stop_risk_usd.is_finite() or pos.stop_risk_usd < 0:
-                raise ValidationError("Every open position needs known non-negative stop risk in USD")
-            counts[pos.market] += 1
-        if any(n > MAX_POSITIONS_PER_MARKET for n in counts.values()):
-            raise ValidationError("Snapshot exceeds three open positions in a KSE market")
-
-
-@dataclass(frozen=True)
-class Reservation:
-    reservation_id: str
-    market: Market
-    risk_usd: Decimal
+        for position in self.positions:
+            if not isinstance(position.position_id, str) or not position.position_id.strip():
+                raise ValidationError("Every XAUUSD position needs an ID")
+            if position.position_id in seen:
+                raise ValidationError("Duplicate XAUUSD position ID")
+            seen.add(position.position_id)
+            if (not isinstance(position.stop_risk, Decimal) or not position.stop_risk.is_finite()
+                    or position.stop_risk < 0):
+                raise ValidationError("Every open XAUUSD position needs known non-negative stop risk")
+        if len(self.positions) > MAX_OPEN_POSITIONS:
+            raise ValidationError("Snapshot exceeds three open XAUUSD positions")
 
 
 @dataclass(frozen=True)
 class ReservationDecision:
     approved: bool
     reason: str
-    risk_usd: Decimal
-    aggregate_open_risk_usd: Decimal
-    market_position_count: int
+    risk_amount: Decimal
+    aggregate_open_risk: Decimal
+    open_position_count: int
 
 
-class KSEPortfolioRisk:
-    """Thread-safe reservation gate; no broker or exchange calls are made here."""
+class XAUPortfolioRisk:
+    """Atomic, persistent single-market reservation gate."""
 
-    def __init__(self) -> None:
-        self._lock = RLock()
+    def __init__(self, path: Path | str = ":memory:") -> None:
+        self.path = str(path)
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self._ready = False
-        self._equity_usd = Decimal("0")
-        self._positions: dict[str, PortfolioPosition] = {}
-        self._reservations: dict[str, Reservation] = {}
+        self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=30)
+        if self.path != ":memory:":
+            self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=FULL")
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS portfolio (id INTEGER PRIMARY KEY CHECK(id=1), equity TEXT NOT NULL)")
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS positions (position_id TEXT PRIMARY KEY, stop_risk TEXT NOT NULL)")
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS reservations (reservation_id TEXT PRIMARY KEY, risk_amount TEXT NOT NULL)")
+        self._db.execute("CREATE INDEX IF NOT EXISTS idx_xau_reservations_id ON reservations(reservation_id)")
 
-    def reconcile(self, snapshot: PortfolioSnapshot) -> None:
-        """Replace state from a complete trusted snapshot; clears transient reservations."""
+    def _transaction(self):
+        return self._db.execute("BEGIN IMMEDIATE")
+
+    def reconcile(self, snapshot: XAUPortfolioSnapshot) -> None:
+        """Replace persisted positions from a complete, trusted account snapshot."""
         snapshot.validate()
         with self._lock:
-            self._equity_usd = snapshot.equity_usd
-            self._positions = {p.position_id: p for p in snapshot.positions}
-            self._reservations.clear()
-            self._ready = True
-
-    def reserve(self, *, reservation_id: str, market: Market, risk_usd: Decimal) -> ReservationDecision:
-        """Atomically reserve risk before a paper position can be recorded.
-
-        The reservation must be released if no position is opened, or replaced
-        by a reconciled position on the next authoritative snapshot.
-        """
-        with self._lock:
-            total = self._open_risk()
-            count = self._market_count(market)
-            zero = Decimal("0")
-            if not self._ready:
-                return ReservationDecision(False, "Portfolio state not reconciled", zero, total, count)
-            if market not in KSE_MARKETS:
-                return ReservationDecision(False, "Market is not enabled for KSE", zero, total, count)
-            if not isinstance(reservation_id, str) or not reservation_id.strip():
-                return ReservationDecision(False, "Reservation ID required", zero, total, count)
-            if reservation_id in self._reservations or reservation_id in self._positions:
-                return ReservationDecision(False, "Duplicate reservation/position ID", zero, total, count)
+            self._transaction()
             try:
-                risk = to_decimal(risk_usd, "risk_usd", positive=True)
+                self._db.execute(
+                    "INSERT INTO portfolio(id,equity) VALUES(1,?) "
+                    "ON CONFLICT(id) DO UPDATE SET equity=excluded.equity", (str(snapshot.equity),))
+                self._db.execute("DELETE FROM positions")
+                self._db.executemany(
+                    "INSERT INTO positions(position_id,stop_risk) VALUES(?,?)",
+                    [(p.position_id, str(p.stop_risk)) for p in snapshot.positions])
+                # Reservations are transient claims. The authoritative broker snapshot
+                # determines which claims became positions; all others expire on reconcile.
+                self._db.execute("DELETE FROM reservations")
+                self._db.execute("COMMIT")
+                self._ready = True
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                self._ready = False
+                raise
+
+    def reserve(self, *, reservation_id: str, risk_amount: Decimal) -> ReservationDecision:
+        zero = Decimal("0")
+        with self._lock:
+            if not self._ready:
+                return ReservationDecision(False, "XAUUSD portfolio not reconciled in this process", zero, zero, 0)
+            if not isinstance(reservation_id, str) or not reservation_id.strip():
+                return ReservationDecision(False, "Reservation ID required", zero, zero, 0)
+            try:
+                risk = to_decimal(risk_amount, "risk_amount", positive=True)
             except ValidationError as exc:
-                return ReservationDecision(False, str(exc), zero, total, count)
-            per_position_cap = self._equity_usd * MAX_POSITION_RISK
-            portfolio_cap = self._equity_usd * MAX_PORTFOLIO_RISK
-            if risk > per_position_cap:
-                return ReservationDecision(False, "Per-position KSE risk exceeds 0.50%", zero, total, count)
-            if count >= MAX_POSITIONS_PER_MARKET:
-                return ReservationDecision(False, "Maximum three open/reserved positions reached for market",
-                                           zero, total, count)
-            if total + risk > portfolio_cap:
-                return ReservationDecision(False, "Combined KSE open-risk cap of 1.00% would be exceeded",
-                                           zero, total, count)
-            self._reservations[reservation_id] = Reservation(reservation_id, market, risk)
-            return ReservationDecision(True, "Reserved", risk, total + risk, count + 1)
+                return ReservationDecision(False, str(exc), zero, zero, 0)
+            self._transaction()
+            try:
+                row = self._db.execute("SELECT equity FROM portfolio WHERE id=1").fetchone()
+                if row is None:
+                    self._db.execute("ROLLBACK")
+                    self._ready = False
+                    return ReservationDecision(False, "XAUUSD portfolio state missing", zero, zero, 0)
+                equity = Decimal(row[0])
+                open_risk = sum((Decimal(r[0]) for r in self._db.execute(
+                    "SELECT stop_risk FROM positions").fetchall()), zero)
+                reserved_risk = sum((Decimal(r[0]) for r in self._db.execute(
+                    "SELECT risk_amount FROM reservations").fetchall()), zero)
+                count = self._db.execute("SELECT COUNT(*) FROM positions").fetchone()[0]
+                reserved_count = self._db.execute("SELECT COUNT(*) FROM reservations").fetchone()[0]
+                total = open_risk + reserved_risk
+                if risk > equity * MAX_POSITION_RISK:
+                    self._db.execute("ROLLBACK")
+                    return ReservationDecision(False, "Per-position XAUUSD risk exceeds 0.50%", zero, total, count)
+                if count + reserved_count >= MAX_OPEN_POSITIONS:
+                    self._db.execute("ROLLBACK")
+                    return ReservationDecision(False, "Maximum three XAUUSD positions/reservations reached",
+                                               zero, total, count + reserved_count)
+                if total + risk > equity * MAX_PORTFOLIO_RISK:
+                    self._db.execute("ROLLBACK")
+                    return ReservationDecision(False, "Aggregate XAUUSD open-risk cap of 1.00% would be exceeded",
+                                               zero, total, count + reserved_count)
+                try:
+                    self._db.execute("INSERT INTO reservations VALUES(?,?)", (reservation_id, str(risk)))
+                except sqlite3.IntegrityError:
+                    self._db.execute("ROLLBACK")
+                    return ReservationDecision(False, "Duplicate reservation ID", zero, total, count)
+                self._db.execute("COMMIT")
+                return ReservationDecision(True, "Reserved", risk, total + risk, count + reserved_count + 1)
+            except BaseException:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
 
     def release(self, reservation_id: str) -> bool:
+        """Release a reservation only after the caller confirms no position was opened."""
         with self._lock:
-            return self._reservations.pop(reservation_id, None) is not None
-
-    def _open_risk(self) -> Decimal:
-        return (sum((p.stop_risk_usd for p in self._positions.values()), Decimal("0"))
-                + sum((r.risk_usd for r in self._reservations.values()), Decimal("0")))
-
-    def _market_count(self, market: Market) -> int:
-        return (sum(p.market is market for p in self._positions.values())
-                + sum(r.market is market for r in self._reservations.values()))
-
-    @property
-    def ready(self) -> bool:
-        with self._lock:
-            return self._ready
+            self._transaction()
+            try:
+                cursor = self._db.execute("DELETE FROM reservations WHERE reservation_id=?", (reservation_id,))
+                self._db.execute("COMMIT")
+                return cursor.rowcount == 1
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def snapshot(self) -> dict:
-        """Auditable state view; values are strings to remain JSON serializable."""
         with self._lock:
+            equity_row = self._db.execute("SELECT equity FROM portfolio WHERE id=1").fetchone()
+            equity = Decimal(equity_row[0]) if equity_row else zero = Decimal("0")
+            positions = self._db.execute("SELECT position_id,stop_risk FROM positions ORDER BY position_id").fetchall()
+            reservations = self._db.execute(
+                "SELECT reservation_id,risk_amount FROM reservations ORDER BY reservation_id").fetchall()
+            open_risk = sum((Decimal(row[1]) for row in positions), Decimal("0"))
+            reserved_risk = sum((Decimal(row[1]) for row in reservations), Decimal("0"))
             return {
                 "ready": self._ready,
-                "equity_usd": str(self._equity_usd),
-                "open_risk_usd": str(self._open_risk()),
-                "portfolio_risk_cap_usd": str(self._equity_usd * MAX_PORTFOLIO_RISK),
-                "positions": [{"id": p.position_id, "market": p.market.value, "risk_usd": str(p.stop_risk_usd)}
-                              for p in self._positions.values()],
-                "reservations": [{"id": r.reservation_id, "market": r.market.value, "risk_usd": str(r.risk_usd)}
-                                 for r in self._reservations.values()],
+                "equity": str(equity),
+                "open_risk": str(open_risk + reserved_risk),
+                "positions": [{"id": row[0], "stop_risk": row[1]} for row in positions],
+                "reservations": [{"id": row[0], "risk": row[1]} for row in reservations],
             }
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+            self._ready = False
