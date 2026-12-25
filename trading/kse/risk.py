@@ -86,7 +86,27 @@ class XAUPortfolioRisk:
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS reservations (reservation_id TEXT PRIMARY KEY, risk_amount TEXT NOT NULL, "
             "session_id TEXT NOT NULL)")
+        self._migrate_schema()
         self._db.execute("CREATE INDEX IF NOT EXISTS idx_xau_reservations_id ON reservations(reservation_id)")
+
+    def _migrate_schema(self) -> None:
+        """Apply additive SQLite migrations; never silently accept a newer schema."""
+        version = int(self._db.execute("PRAGMA user_version").fetchone()[0])
+        if version > 1:
+            raise RuntimeError(f"Unsupported KSE risk database schema version: {version}")
+
+        def columns(table: str) -> set[str]:
+            return {row[1] for row in self._db.execute(f"PRAGMA table_info({table})").fetchall()}
+
+        # Earlier local research databases predate session fencing. Additive defaults
+        # keep them readable; the next authoritative reconcile replaces stale state.
+        if "active_session" not in columns("portfolio"):
+            self._db.execute(
+                "ALTER TABLE portfolio ADD COLUMN active_session TEXT NOT NULL DEFAULT ''")
+        if "session_id" not in columns("reservations"):
+            self._db.execute(
+                "ALTER TABLE reservations ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
+        self._db.execute("PRAGMA user_version=1")
 
     def _transaction(self):
         return self._db.execute("BEGIN IMMEDIATE")
