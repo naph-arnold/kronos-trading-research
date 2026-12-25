@@ -64,6 +64,7 @@ class AccountRules:
     session_entry_cap: int | None = None
     max_scalp_share: float | None = None  # hybrid only: share of B entries among all entries
     allow_opposite: bool = False  # hybrid conflict rule: no new position opposite to an open one
+    allow_same_tag: bool = False  # KSE-only research option for multiple independently approved positions
 
 
 @dataclass
@@ -93,7 +94,8 @@ def _d(x: float, tick: Decimal, *, up: bool) -> Decimal:
 
 
 def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountRules, *, start_ns: int,
-             end_ns: int, record_rejections: bool = True) -> dict:
+             end_ns: int, record_rejections: bool = True,
+             direction_events: pd.DataFrame | None = None) -> dict:
     inst, limits = spec.instrument, spec.limits
     if limits.max_open_positions != rules.max_open_positions:
         from dataclasses import replace
@@ -168,6 +170,46 @@ def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountR
             key = reason.split(":")[0][:60]
             rejections[key] = rejections.get(key, 0) + 1
 
+    events = pd.DataFrame(columns=["time_ns", "side"]) if direction_events is None else direction_events.copy()
+    if not events.empty:
+        if not {"time_ns", "side"}.issubset(events.columns):
+            raise ValueError("direction_events requires time_ns and side columns")
+        if events["time_ns"].isna().any() or events["side"].isna().any():
+            raise ValueError("direction_events cannot contain null values")
+        if not events["side"].isin([-1, 0, 1]).all():
+            raise ValueError("direction event side must be -1, 0, or 1")
+        events = events[(events.time_ns >= start_ns) & (events.time_ns < end_ns)].sort_values(
+            "time_ns", kind="stable")
+    event_rows = list(events.itertuples(index=False))
+    event_cursor = 0
+
+    def process_direction_events(until_i: int):
+        nonlocal event_cursor
+        while event_cursor < len(event_rows):
+            event = event_rows[event_cursor]
+            event_i = int(np.searchsorted(t_open, int(event.time_ns), side="left"))
+            if event_i > until_i:
+                break
+            event_cursor += 1
+            if event_i >= n:
+                continue
+            for position in sorted([p for p in open_pos if p.exit_i < event_i], key=lambda q: q.exit_i):
+                open_pos.remove(position)
+                realize(position)
+            direction = int(event.side)
+            for position in list(open_pos):
+                if direction == 0 or position.side != direction:
+                    # A confirmed M5 event is actionable only at the next M1 open.
+                    # It overrides any later intrabar exit precomputed for that candle.
+                    position.exit_i = event_i
+                    position.exit_price = (bid_o[event_i] - slip) if position.side == 1 else (ask_o[event_i] + slip)
+                    position.exit_reason = "setup_invalidation" if direction == 0 else "opposite_m5_direction"
+                    raw = bid_o[event_i] if position.side == 1 else ask_o[event_i]
+                    half = sp[event_i] / 2
+                    position.meta["exit_mid"] = raw + half if position.side == 1 else raw - half
+                    open_pos.remove(position)
+                    realize(position)
+
     sel = cands[(cands.time_ns >= start_ns) & (cands.time_ns < end_ns)]
     order = sel.assign(_p=sel.tag.map({"A": 0, "TREND": 0, "RANDOM": 0, "B": 1}).fillna(2)).sort_values(
         ["time_ns", "_p"], kind="stable")
@@ -179,6 +221,7 @@ def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountR
         if t_open[i] - t > 5 * NS_MIN:
             reject("No execution candle within 5 minutes of the signal")
             continue
+        process_direction_events(i)
         for p in sorted([p for p in open_pos if p.exit_i < i], key=lambda q: q.exit_i):
             open_pos.remove(p)
             realize(p)
@@ -204,7 +247,7 @@ def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountR
             extra.append("Session entry cap")
         if any(p.side != row.side for p in open_pos) and not rules.allow_opposite:
             extra.append("Conflict - opposite exposure open")
-        if any(p.tag == row.tag for p in open_pos):
+        if not rules.allow_same_tag and any(p.tag == row.tag for p in open_pos):
             extra.append("Conflict - same strategy already in a position")
         if rules.max_scalp_share is not None and row.tag == "B":
             total = entries_by_tag["A"] + entries_by_tag["B"]
@@ -295,6 +338,7 @@ def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountR
                               "exit_mid": exit_mid}))
         entries_by_tag[row.tag] = entries_by_tag.get(row.tag, 0) + 1
         session_counts[(dk, session)] = session_counts.get((dk, session), 0) + 1
+    process_direction_events(n - 1)
     for p in sorted(open_pos, key=lambda q: q.exit_i):
         realize(p)
     return {"trades": trades, "rejections": rejections, "final_equity": cash, "initial_equity": rules.initial_equity,
