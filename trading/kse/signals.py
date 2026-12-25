@@ -65,7 +65,19 @@ def _validate_frames(frames: dict[str, Frame]) -> tuple[Frame, Frame]:
     return f1, f5
 
 def _empty() -> pd.DataFrame:
-    return pd.DataFrame(columns=CANDIDATE_COLUMNS)
+    # Keep the public schema stable even when a prefix produces no signals.
+    # In particular, time_ns must remain int64 for causal prefix comparisons.
+    return pd.DataFrame({
+        "time_ns": pd.Series(dtype="int64"),
+        "side": pd.Series(dtype="int64"),
+        "entry_ref": pd.Series(dtype="float64"),
+        "stop": pd.Series(dtype="float64"),
+        "rr": pd.Series(dtype="float64"),
+        "min_net_rr": pd.Series(dtype="float64"),
+        "max_hold_minutes": pd.Series(dtype="int64"),
+        "atr": pd.Series(dtype="float64"),
+        "tag": pd.Series(dtype="object"),
+    }, columns=CANDIDATE_COLUMNS)
 
 def _m1_stops(f1: Frame, atr1: np.ndarray, p: GoldScalpParams) -> tuple[np.ndarray, np.ndarray]:
     lows = f1.df["low"].rolling(5, min_periods=5).min().to_numpy()
