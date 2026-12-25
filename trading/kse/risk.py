@@ -174,7 +174,7 @@ class XAUPortfolioRisk:
     def snapshot(self) -> dict:
         with self._lock:
             equity_row = self._db.execute("SELECT equity FROM portfolio WHERE id=1").fetchone()
-            equity = Decimal(equity_row[0]) if equity_row else zero = Decimal("0")
+            equity = Decimal(equity_row[0]) if equity_row else Decimal("0")
             positions = self._db.execute("SELECT position_id,stop_risk FROM positions ORDER BY position_id").fetchall()
             reservations = self._db.execute(
                 "SELECT reservation_id,risk_amount FROM reservations ORDER BY reservation_id").fetchall()
