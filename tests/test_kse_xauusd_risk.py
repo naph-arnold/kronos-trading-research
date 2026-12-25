@@ -147,3 +147,47 @@ def test_reservation_id_cannot_duplicate_open_position_id():
     decision = risk.reserve(reservation_id="position-1", risk_amount=D("1"))
     assert not decision.approved
     assert "duplicates an open position" in decision.reason
+
+def test_legacy_sqlite_schema_is_migrated_and_requires_reconciliation(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "legacy.sqlite"
+    connection = sqlite3.connect(db)
+    connection.execute(
+        "CREATE TABLE portfolio (id INTEGER PRIMARY KEY CHECK(id=1), equity TEXT NOT NULL)")
+    connection.execute(
+        "CREATE TABLE positions (position_id TEXT PRIMARY KEY, stop_risk TEXT NOT NULL)")
+    connection.execute(
+        "CREATE TABLE reservations (reservation_id TEXT PRIMARY KEY, risk_amount TEXT NOT NULL)")
+    connection.execute("INSERT INTO portfolio(id,equity) VALUES(1,'10000')")
+    connection.execute("INSERT INTO reservations(reservation_id,risk_amount) VALUES('stale','10')")
+    connection.commit()
+    connection.close()
+
+    risk = XAUPortfolioRisk(db)
+    assert not risk.reserve(reservation_id="before-reconcile", risk_amount=D("1")).approved
+    columns = {
+        table: {row[1] for row in risk._db.execute(f"PRAGMA table_info({table})").fetchall()}
+        for table in ("portfolio", "reservations")
+    }
+    assert "active_session" in columns["portfolio"]
+    assert "session_id" in columns["reservations"]
+    assert risk._db.execute("PRAGMA user_version").fetchone()[0] == 1
+
+    risk.reconcile(XAUPortfolioSnapshot(D("10000"), (), True))
+    assert risk.snapshot()["reservations"] == []
+    assert risk.reserve(reservation_id="after-reconcile", risk_amount=D("10")).approved
+    risk.close()
+
+
+def test_newer_sqlite_schema_is_rejected(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "future.sqlite"
+    connection = sqlite3.connect(db)
+    connection.execute("PRAGMA user_version=99")
+    connection.commit()
+    connection.close()
+    with pytest.raises(RuntimeError, match="Unsupported KSE risk database schema"):
+        XAUPortfolioRisk(db)
+
