@@ -41,6 +41,7 @@ SMR-1's separately approved 1.00% per-trade setting must not raise KSE's 0.50% p
 
 - Verify the broker's XAUUSD contract size, tick value, tick size, commission, spread, stop distance, margin, and session calendar before venue-specific simulation.
 - Use closed M5 and M1 candles only; no lookahead or intrabar signal confirmation.
+- Partial M5 aggregates are excluded from direction context; a structural M1 stop requires five consecutive one-minute candles.
 - Reject stale, missing, duplicated, out-of-order, or inconsistent market data.
 - Require a verified XAUUSD trading calendar and deterministic economic-event blackout data.
 - Include spread, round-trip fees, slippage allowance, and contract-value conversion in every simulated result.
