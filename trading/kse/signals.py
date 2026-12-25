@@ -60,6 +60,8 @@ def _validate_frames(frames: dict[str, Frame]) -> tuple[Frame, Frame]:
         validate_base(f1.df, "1m")
     if len(f5):
         validate_base(f5.df, "5m")
+        if "partial" in f5.df:
+            f5 = Frame("5m", f5.df.loc[~f5.df["partial"].astype(bool)].copy())
     return f1, f5
 
 def _empty() -> pd.DataFrame:
@@ -68,6 +70,12 @@ def _empty() -> pd.DataFrame:
 def _m1_stops(f1: Frame, atr1: np.ndarray, p: GoldScalpParams) -> tuple[np.ndarray, np.ndarray]:
     lows = f1.df["low"].rolling(5, min_periods=5).min().to_numpy()
     highs = f1.df["high"].rolling(5, min_periods=5).max().to_numpy()
+    # Do not derive a structural stop from five merely-adjacent observations if
+    # one-minute candles are missing between them.
+    gap = np.r_[True, np.diff(f1.open_time) != NS_MIN]
+    continuous = pd.Series((~gap).astype(int)).rolling(4, min_periods=4).sum().to_numpy() == 4
+    lows[~continuous] = np.nan
+    highs[~continuous] = np.nan
     return lows - p.stop_buffer_atr * atr1, highs + p.stop_buffer_atr * atr1
 
 def _make_rows(f1: Frame, side: np.ndarray, stop: np.ndarray, atr1: np.ndarray, tag: str,
