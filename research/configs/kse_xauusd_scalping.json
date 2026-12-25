@@ -9,7 +9,7 @@
     "symbol": "XAUUSD",
     "venue_mode": "mt5_demo_read_only_data",
     "broker_specification": {
-      "source": "user-provided MT5 XAUUSD Specification screenshots",
+      "source": "user-provided MT5 Specification screenshots plus read-only MetaTrader5 Python symbol_info output",
       "digits": 3,
       "point_size_price": 0.001,
       "contract_size_xau_per_lot": 100,
@@ -20,10 +20,17 @@
       "minimum_volume_lots": 0.01,
       "maximum_volume_lots": 200,
       "volume_step_lots": 0.01,
-      "tick_size_price": null,
+      "tick_size_price": 0.001,
       "tick_value_usd": null,
       "commission": null,
-      "note": "Tick size/value and commission were not visible in supplied screenshots; do not assume them."
+      "note": "MT5 terminal reports trade_tick_size=0.001 and trade_tick_value/profit/loss=USD 0.10 per lot per tick. Contract-size arithmetic cross-check: USD 100 per 1.00 XAUUSD move per standard lot. Commission remains unknown.",
+      "tick_value_usd_per_lot": 0.1,
+      "tick_value_profit_usd_per_lot": 0.1,
+      "tick_value_loss_usd_per_lot": 0.1,
+      "margin_reference_usd_per_lot": {
+        "market_buy": 909.21,
+        "market_sell": 909.18
+      }
     },
     "historical_spread": {
       "source": "M1 MT5 export <SPREAD> field",
@@ -33,6 +40,14 @@
       "min_price_per_ounce_usd": 0.116,
       "max_price_per_ounce_usd": 0.406,
       "execution_policy": "Use each recorded M1 spread; do not substitute a fixed spread."
+    },
+    "current_quote_example": {
+      "bid": 3636.712,
+      "ask": 3636.852,
+      "spread_points": 140,
+      "spread_price": 0.14,
+      "account_currency": "USD",
+      "note": "Snapshot only; not a fixed spread assumption."
     }
   },
   "timeframes": {
