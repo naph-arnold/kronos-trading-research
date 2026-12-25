@@ -78,6 +78,10 @@ class XAUPortfolioRisk:
         if self.path != ":memory:":
             self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
+        existing_version = int(self._db.execute("PRAGMA user_version").fetchone()[0])
+        if existing_version > 1:
+            self._db.close()
+            raise RuntimeError(f"Unsupported KSE risk database schema version: {existing_version}")
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS portfolio (id INTEGER PRIMARY KEY CHECK(id=1), equity TEXT NOT NULL, "
             "active_session TEXT NOT NULL)")
