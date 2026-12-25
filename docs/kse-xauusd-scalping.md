@@ -31,7 +31,7 @@ All limits are ceilings, not targets or guarantees.
 
 Three positions is a hard count ceiling, not permission to use three full-risk positions. Two positions at 0.50% each consume the entire 1.00% aggregate budget; any further position must fit within remaining risk room or be rejected.
 
-A durable SQLite-backed XAUUSD reservation gate is implemented in `trading/kse/risk.py`. It uses SQLite write transactions to serialize reservations and persists open-position risk and pending reservations. Each process must reconcile a complete authoritative account snapshot before it can reserve. The database must be on a single host with reliable local filesystem locking; do not put SQLite on an unsupported network filesystem or treat it as a distributed database.
+A durable SQLite-backed XAUUSD reservation gate is implemented in `trading/kse/risk.py`. It uses SQLite write transactions to serialize reservations and persists open-position risk and pending reservations. The coordinator now provides atomic reservation promotion into a tracked paper position and confirmed-close removal methods. Each process must reconcile a complete authoritative account snapshot before it can reserve. The database must be on a single host with reliable local filesystem locking; do not put SQLite on an unsupported network filesystem or treat it as a distributed database.
 
 **Integration blocker:** the coordinator is not yet wired into every KSE pre-trade approval and paper-position lifecycle path. KSE must remain disabled until approval, reservation, open-position recording, rejection release, close reconciliation, restart recovery, and risk-engine checks are integrated and tested end to end.
 
