@@ -216,3 +216,15 @@ def test_reservation_promotion_fails_closed_after_process_superseded(tmp_path):
     assert not first.commit_reservation("pending", "stale-position")
     first.close()
     second.close()
+
+
+def test_stale_coordinator_cannot_release_reservation_after_superseded(tmp_path):
+    db = tmp_path / "stale-release.sqlite"
+    first = coordinator(db)
+    assert first.reserve(reservation_id="pending", risk_amount=D("20")).approved
+    second = XAUPortfolioRisk(db)
+    second.reconcile(XAUPortfolioSnapshot(D("10000"), (), True))
+    assert not first.release("pending")
+    assert not first.reserve(reservation_id="stale", risk_amount=D("10")).approved
+    first.close()
+    second.close()
