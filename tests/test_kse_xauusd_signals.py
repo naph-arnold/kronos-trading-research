@@ -55,3 +55,27 @@ def test_generators_reject_missing_or_mislabeled_frames():
     bad = walk()
     with pytest.raises(ValueError, match="keys must match"):
         trend_regime_pullback_candidates({"1m":bad["1m"], "5m":Frame("1m",bad["5m"].df)})
+
+
+def test_partial_m5_bars_are_not_used_as_direction_context():
+    frames = walk(n=9000)
+    partial = frames["5m"].df.copy()
+    partial["partial"] = True
+    frames["5m"] = Frame("5m", partial)
+    for candidates in all_gold_candidates(frames).values():
+        assert candidates.empty
+
+
+def test_structural_stop_requires_five_contiguous_m1_candles():
+    from trading.kse.signals import GoldScalpParams, _m1_stops
+    frames = walk(n=100)
+    df = frames["1m"].df.drop(frames["1m"].df.index[50])
+    one = Frame("1m", df)
+    values = np.ones(len(one), dtype=float)
+    stop_long, stop_short = _m1_stops(one, values, GoldScalpParams())
+    # The four observed candles immediately after the missing minute cannot
+    # borrow a stop range across the data gap.
+    gap_position = list(one.df.index).index(frames["1m"].df.index[51])
+    assert np.isnan(stop_long[gap_position])
+    assert np.isnan(stop_short[gap_position])
+    assert np.isfinite(stop_long[gap_position + 4])
