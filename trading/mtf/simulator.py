@@ -178,19 +178,23 @@ def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountR
             raise ValueError("direction_events cannot contain null values")
         if not events["side"].isin([-1, 0, 1]).all():
             raise ValueError("direction event side must be -1, 0, or 1")
-        events = events[(events.time_ns >= start_ns) & (events.time_ns < end_ns)].sort_values(
+        events = events[events.time_ns < end_ns].sort_values(
             "time_ns", kind="stable")
     event_rows = list(events.itertuples(index=False))
     event_cursor = 0
+    latest_direction: int | None = None
+    latest_event_time: int | None = None
 
     def process_direction_events(until_i: int):
-        nonlocal event_cursor
+        nonlocal event_cursor, latest_direction, latest_event_time
         while event_cursor < len(event_rows):
             event = event_rows[event_cursor]
             event_i = int(np.searchsorted(t_open, int(event.time_ns), side="left"))
             if event_i > until_i:
                 break
             event_cursor += 1
+            latest_direction = int(event.side)
+            latest_event_time = int(event.time_ns)
             if event_i >= n:
                 continue
             for position in sorted([p for p in open_pos if p.exit_i < event_i], key=lambda q: q.exit_i):
@@ -222,6 +226,13 @@ def simulate(cands: pd.DataFrame, base: Frame, spec: MarketSpec, rules: AccountR
             reject("No execution candle within 5 minutes of the signal")
             continue
         process_direction_events(i)
+        if latest_event_time is not None:
+            if t < latest_event_time:
+                reject("Candidate predates latest M5 direction event")
+                continue
+            if latest_direction == 0 or int(row.side) != latest_direction:
+                reject("Candidate conflicts with latest M5 direction event")
+                continue
         for p in sorted([p for p in open_pos if p.exit_i < i], key=lambda q: q.exit_i):
             open_pos.remove(p)
             realize(p)
