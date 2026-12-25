@@ -7,7 +7,33 @@
   "market": {
     "market": "XAUUSD_MT5",
     "symbol": "XAUUSD",
-    "venue_mode": "mt5_demo_read_only_data"
+    "venue_mode": "mt5_demo_read_only_data",
+    "broker_specification": {
+      "source": "user-provided MT5 XAUUSD Specification screenshots",
+      "digits": 3,
+      "point_size_price": 0.001,
+      "contract_size_xau_per_lot": 100,
+      "profit_currency": "USD",
+      "margin_currency": "XAU",
+      "spread_type": "floating",
+      "filling_mode": "FOK",
+      "minimum_volume_lots": 0.01,
+      "maximum_volume_lots": 200,
+      "volume_step_lots": 0.01,
+      "tick_size_price": null,
+      "tick_value_usd": null,
+      "commission": null,
+      "note": "Tick size/value and commission were not visible in supplied screenshots; do not assume them."
+    },
+    "historical_spread": {
+      "source": "M1 MT5 export <SPREAD> field",
+      "unit": "broker points, interpreted using Digits=3",
+      "conversion": "spread_price = spread_points * 0.001",
+      "median_price_per_ounce_usd": 0.168,
+      "min_price_per_ounce_usd": 0.116,
+      "max_price_per_ounce_usd": 0.406,
+      "execution_policy": "Use each recorded M1 spread; do not substitute a fixed spread."
+    }
   },
   "timeframes": {
     "direction_confirmation": "5m_closed_candles",
