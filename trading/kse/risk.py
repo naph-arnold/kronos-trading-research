@@ -212,6 +212,56 @@ class XAUPortfolioRisk:
                 self._db.execute("ROLLBACK")
                 raise
 
+    def commit_reservation(self, reservation_id: str, position_id: str) -> bool:
+        """Atomically convert a filled paper reservation into tracked open-position risk."""
+        with self._lock:
+            if not self._ready:
+                return False
+            if not isinstance(position_id, str) or not position_id.strip():
+                return False
+            self._transaction()
+            try:
+                row = self._db.execute(
+                    "SELECT risk_amount FROM reservations WHERE reservation_id=? AND session_id=?",
+                    (reservation_id, self._session_id)).fetchone()
+                if row is None or self._db.execute(
+                        "SELECT 1 FROM positions WHERE position_id=?", (position_id,)).fetchone():
+                    self._db.execute("ROLLBACK")
+                    return False
+                self._db.execute("INSERT INTO positions(position_id,stop_risk) VALUES(?,?)",
+                                 (position_id, row[0]))
+                self._db.execute(
+                    "DELETE FROM reservations WHERE reservation_id=? AND session_id=?",
+                    (reservation_id, self._session_id))
+                self._db.execute("COMMIT")
+                return True
+            except BaseException:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
+
+    def close_position(self, position_id: str) -> bool:
+        """Remove a paper position only after its close has been confirmed by the caller."""
+        with self._lock:
+            if not self._ready:
+                return False
+            if not isinstance(position_id, str) or not position_id.strip():
+                return False
+            self._transaction()
+            try:
+                row = self._db.execute("SELECT active_session FROM portfolio WHERE id=1").fetchone()
+                if row is None or row[0] != self._session_id:
+                    self._db.execute("ROLLBACK")
+                    self._ready = False
+                    return False
+                cursor = self._db.execute("DELETE FROM positions WHERE position_id=?", (position_id,))
+                self._db.execute("COMMIT")
+                return cursor.rowcount == 1
+            except BaseException:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
+
     def snapshot(self) -> dict:
         with self._lock:
             equity_row = self._db.execute("SELECT equity FROM portfolio WHERE id=1").fetchone()
