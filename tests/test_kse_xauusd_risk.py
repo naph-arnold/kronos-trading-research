@@ -191,3 +191,28 @@ def test_newer_sqlite_schema_is_rejected(tmp_path):
     with pytest.raises(RuntimeError, match="Unsupported KSE risk database schema"):
         XAUPortfolioRisk(db)
 
+
+
+def test_reservation_is_atomically_promoted_and_closed_as_position():
+    risk = coordinator()
+    assert risk.reserve(reservation_id="paper-order-1", risk_amount=D("25")).approved
+    assert risk.commit_reservation("paper-order-1", "paper-position-1")
+    state = risk.snapshot()
+    assert state["reservations"] == []
+    assert state["positions"] == [{"id": "paper-position-1", "stop_risk": "25"}]
+    assert state["open_risk"] == "25"
+    assert not risk.commit_reservation("paper-order-1", "paper-position-2")
+    assert risk.close_position("paper-position-1")
+    assert not risk.close_position("paper-position-1")
+    assert risk.snapshot()["open_risk"] == "0"
+
+
+def test_reservation_promotion_fails_closed_after_process_superseded(tmp_path):
+    db = tmp_path / "promotion.sqlite"
+    first = coordinator(db)
+    assert first.reserve(reservation_id="pending", risk_amount=D("20")).approved
+    second = XAUPortfolioRisk(db)
+    second.reconcile(XAUPortfolioSnapshot(D("10000"), (), True))
+    assert not first.commit_reservation("pending", "stale-position")
+    first.close()
+    second.close()
