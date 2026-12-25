@@ -93,8 +93,9 @@ class XAUPortfolioRisk:
 
     def reconcile(self, snapshot: XAUPortfolioSnapshot) -> None:
         """Replace persisted positions from a complete, trusted account snapshot."""
-        snapshot.validate()
         with self._lock:
+            self._ready = False
+            snapshot.validate()
             self._transaction()
             try:
                 self._db.execute(
@@ -157,8 +158,13 @@ class XAUPortfolioRisk:
                     self._db.execute("ROLLBACK")
                     return ReservationDecision(False, "Aggregate XAUUSD open-risk cap of 1.00% would be exceeded",
                                                zero, total, count + reserved_count)
+                if self._db.execute("SELECT 1 FROM positions WHERE position_id=?", (reservation_id,)).fetchone():
+                    self._db.execute("ROLLBACK")
+                    return ReservationDecision(False, "Reservation ID duplicates an open position ID",
+                                               zero, total, count)
                 try:
-                    self._db.execute("INSERT INTO reservations VALUES(?,?,?)", (reservation_id, str(risk), self._session_id))
+                    self._db.execute("INSERT INTO reservations VALUES(?,?,?)",
+                                     (reservation_id, str(risk), self._session_id))
                 except sqlite3.IntegrityError:
                     self._db.execute("ROLLBACK")
                     return ReservationDecision(False, "Duplicate reservation ID", zero, total, count)
