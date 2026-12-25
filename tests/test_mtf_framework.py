@@ -298,3 +298,15 @@ def test_same_tag_concurrency_is_opt_in_and_still_risk_limited():
     assert len(result["trades"]) == 2
     assert any("Aggregate open risk" in reason or "aggregate" in reason.lower()
                for reason in result["rejections"])
+
+
+def test_candidate_conflicting_with_latest_m5_direction_event_is_rejected():
+    prices = [(70000, 70020, 69980, 70000)] * 20
+    base = flat_frame(prices)
+    signal = pd.DataFrame([cand(5, side=1, hold=10)])
+    event_time = (T0 + pd.Timedelta(minutes=4)).value
+    events = pd.DataFrame([{"time_ns": event_time, "side": -1}])
+    result = simulate(signal, base, btc_spec(), AccountRules(), start_ns=0, end_ns=2**62,
+                      direction_events=events)
+    assert not result["trades"]
+    assert "Candidate conflicts with latest M5 direction event" in result["rejections"]
