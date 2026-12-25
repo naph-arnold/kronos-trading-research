@@ -106,17 +106,28 @@ def test_restart_requires_reconciliation_but_persisted_risk_is_retained(tmp_path
 
 def test_concurrent_reservations_never_cross_aggregate_cap(tmp_path):
     db = tmp_path / "shared.sqlite"
-    risk_a = coordinator(db)
-    risk_b = XAUPortfolioRisk(db)
-    risk_b.reconcile(XAUPortfolioSnapshot(D("10000"), (), True))
+    risk = coordinator(db)
 
     def attempt(i):
-        risk = risk_a if i % 2 else risk_b
         return risk.reserve(reservation_id=f"r{i}", risk_amount=D("50")).approved
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         outcomes = list(pool.map(attempt, range(12)))
     assert sum(outcomes) == 2
-    assert risk_a.snapshot()["open_risk"] == "100"
-    risk_a.close()
-    risk_b.close()
+    assert risk.snapshot()["open_risk"] == "100"
+    risk.close()
+
+
+def test_new_coordinator_session_fences_previous_process(tmp_path):
+    db = tmp_path / "session.sqlite"
+    first = coordinator(db)
+    assert first.reserve(reservation_id="old", risk_amount=D("20")).approved
+
+    second = XAUPortfolioRisk(db)
+    second.reconcile(XAUPortfolioSnapshot(D("10000"), (), True))
+    stale = first.reserve(reservation_id="stale", risk_amount=D("10"))
+    assert not stale.approved
+    assert "superseded" in stale.reason
+    assert second.reserve(reservation_id="new", risk_amount=D("10")).approved
+    first.close()
+    second.close()
