@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from trading.mtf.features import atr, confirmed_swings, edge, ema, structure_trend
-from trading.mtf.frames import Frame, align, take
+from trading.mtf.frames import Frame, align, take, validate_base
 
 CANDIDATE_COLUMNS = ("time_ns", "side", "entry_ref", "stop", "rr", "min_net_rr", "max_hold_minutes", "atr", "tag")
 NS_MIN = 60_000_000_000
@@ -56,8 +56,10 @@ def _validate_frames(frames: dict[str, Frame]) -> tuple[Frame, Frame]:
     f1, f5 = frames["1m"], frames["5m"]
     if f1.interval != "1m" or f5.interval != "5m":
         raise ValueError("KSE frame keys must match 1m and 5m intervals")
-    if f1.df.index.tz is None or str(f1.df.index.tz) != "UTC" or f5.df.index.tz is None or str(f5.df.index.tz) != "UTC":
-        raise ValueError("KSE frames must use UTC timestamps")
+    if len(f1):
+        validate_base(f1.df, "1m")
+    if len(f5):
+        validate_base(f5.df, "5m")
     return f1, f5
 
 def _empty() -> pd.DataFrame:
