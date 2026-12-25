@@ -111,6 +111,30 @@ def test_risk_fraction_above_hard_cap_is_rejected():
     assert not decision.approved and "risk_fraction" in reasons_text(decision)
 
 
+
+def test_smr1_strategy_can_use_approved_one_percent_risk_cap():
+    signal = xau_signal(strategy_id="xau-smr1-v11", strategy_version="1.1.0")
+    decision = run_xau(signal, lim=limits(XAU, risk_fraction=D("0.01")))
+    assert decision.approved, decision.reasons
+    assert decision.risk_budget == D("100.00")
+    assert decision.planned_risk <= D("100.00")
+
+
+def test_unknown_strategy_cannot_inherit_smr1_one_percent_cap():
+    decision = run_xau(lim=limits(XAU, risk_fraction=D("0.01")))
+    assert not decision.approved
+    assert "risk_fraction" in reasons_text(decision)
+    assert "0.005" in reasons_text(decision)
+
+
+def test_gold_scalper_strategy_remains_limited_to_half_percent():
+    signal = xau_signal(strategy_id="kse-xauusd-scalp", strategy_version="0.1.0")
+    decision = run_xau(signal, lim=limits(XAU, risk_fraction=D("0.0051")))
+    assert not decision.approved
+    assert "risk_fraction" in reasons_text(decision)
+    assert "0.005" in reasons_text(decision)
+
+
 def test_lower_risk_fraction_is_allowed():
     decision = run_xau(lim=limits(XAU, risk_fraction=D("0.0025")))
     assert decision.approved and decision.size == D("0.04")

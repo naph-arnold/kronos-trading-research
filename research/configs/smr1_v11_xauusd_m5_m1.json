@@ -50,7 +50,7 @@
     "no_entry_on_fvg_creation_candle": true
   },
   "risk": {
-    "max_risk_fraction": "0.005",
+    "max_risk_fraction": "0.01",
     "minimum_reward_to_risk": "2.3",
     "target": "fixed_2.3R",
     "stop_buffer_price": "0.20",

@@ -6,7 +6,7 @@ descriptions. It has no broker, order, or execution interface.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timezone
+from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from trading.marketdata import Bar

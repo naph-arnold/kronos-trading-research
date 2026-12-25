@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "name": "kse-xauusd-scalping-research",
+  "strategy_id": "kse-xauusd-scalp",
+  "strategy_version": "0.3.0-research-candidates",
+  "status": "disabled_pending_strategy_preregistration_and_integration",
+  "market": {
+    "market": "XAUUSD_MT5",
+    "symbol": "XAUUSD",
+    "venue_mode": "mt5_demo_read_only_data",
+    "broker_specification": {
+      "source": "user-provided MT5 Specification screenshots plus read-only MetaTrader5 Python symbol_info output",
+      "digits": 3,
+      "point_size_price": 0.001,
+      "contract_size_xau_per_lot": 100,
+      "profit_currency": "USD",
+      "margin_currency": "XAU",
+      "spread_type": "floating",
+      "filling_mode": "FOK",
+      "minimum_volume_lots": 0.01,
+      "maximum_volume_lots": 200,
+      "volume_step_lots": 0.01,
+      "tick_size_price": 0.001,
+      "tick_value_usd": null,
+      "commission": null,
+      "note": "MT5 terminal reports trade_tick_size=0.001 and trade_tick_value/profit/loss=USD 0.10 per lot per tick. Contract-size arithmetic cross-check: USD 100 per 1.00 XAUUSD move per standard lot. Commission remains unknown.",
+      "tick_value_usd_per_lot": 0.1,
+      "tick_value_profit_usd_per_lot": 0.1,
+      "tick_value_loss_usd_per_lot": 0.1,
+      "margin_reference_usd_per_lot": {
+        "market_buy": 909.21,
+        "market_sell": 909.18
+      }
+    },
+    "historical_spread": {
+      "source": "M1 MT5 export <SPREAD> field",
+      "unit": "broker points, interpreted using Digits=3",
+      "conversion": "spread_price = spread_points * 0.001",
+      "median_price_per_ounce_usd": 0.168,
+      "min_price_per_ounce_usd": 0.116,
+      "max_price_per_ounce_usd": 0.406,
+      "execution_policy": "Use each recorded M1 spread; do not substitute a fixed spread."
+    },
+    "current_quote_example": {
+      "bid": 3636.712,
+      "ask": 3636.852,
+      "spread_points": 140,
+      "spread_price": 0.14,
+      "account_currency": "USD",
+      "note": "Snapshot only; not a fixed spread assumption."
+    }
+  },
+  "timeframes": {
+    "direction_confirmation": "5m_closed_candles",
+    "entry_confirmation": "1m_closed_candles"
+  },
+  "sessions": {
+    "session_filter": "none",
+    "broker_calendar_and_market_health_required": true
+  },
+  "direction": {
+    "allowed": [
+      "long",
+      "short"
+    ],
+    "ambiguous_or_conflicting": "no_trade",
+    "m5_rule": "pending_hypothesis_selection"
+  },
+  "entry": {
+    "m1_rule": "pending_hypothesis_selection",
+    "closed_candle_confirmation_required": true
+  },
+  "risk": {
+    "max_per_position_fraction": "0.005",
+    "max_aggregate_open_stop_risk_fraction": "0.01",
+    "aggregate_scope": "single_xauusd_kse_account",
+    "max_open_positions": 3,
+    "durable_sqlite_reservation_required": true
+  },
+  "position_management": {
+    "close_on_setup_invalidation": true,
+    "close_on_confirmed_opposite_m5_direction": true,
+    "close_only_due_to_temporary_negative_pnl": false,
+    "opposite_entry_requires_fresh_m1_confirmation": true,
+    "stop_widening": false,
+    "target_rule": "pending_preregistered_exit_research"
+  },
+  "execution": {
+    "mode": "paper_only",
+    "simulation_only": true,
+    "live_trading_enabled": false,
+    "order_routing_enabled": false,
+    "mql5_ea": false,
+    "shadow_forward_test_authorized": false
+  },
+  "signal_hypotheses": {
+    "swing_break": {
+      "status": "research_only_not_selected",
+      "swing_confirmation_bars_each_side": 2,
+      "min_m5_body_atr": "0.60",
+      "m5_close_location_outer_fraction": "0.25",
+      "m1_retest_window_bars": 12,
+      "m1_retest_tolerance_atr": "0.20"
+    },
+    "trend_pullback": {
+      "status": "research_only_not_selected",
+      "m5_fast_ema": 20,
+      "m5_slow_ema": 50,
+      "m5_fast_ema_slope_lookback": 3,
+      "m5_structure_confirmation_bars_each_side": 2,
+      "m1_entry_ema": 21,
+      "m1_pullback_depth_atr": "0.20"
+    },
+    "range_expansion": {
+      "status": "research_only_not_selected",
+      "m5_prior_range_lookback": 12,
+      "compression_recent_bars": 6,
+      "compression_baseline_bars": 24,
+      "compression_ratio": "0.75",
+      "breakout_range_atr": "1.20",
+      "breakout_body_atr": "0.70",
+      "m1_retest_window_bars": 12,
+      "m1_retest_tolerance_atr": "0.20"
+    },
+    "shared_provisional_assumptions": {
+      "gross_reward_to_risk": "1.5",
+      "min_net_reward_to_risk": "1.0",
+      "max_hold_minutes": 60,
+      "min_stop_distance_atr": "0.5",
+      "stop_buffer_atr": "0.10",
+      "status": "research_defaults_not_approved"
+    }
+  }
+}
