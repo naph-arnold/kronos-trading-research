@@ -2,7 +2,7 @@
   "schema_version": 1,
   "name": "kse-xauusd-scalping-research",
   "strategy_id": "kse-xauusd-scalp",
-  "strategy_version": "0.2.0-design",
+  "strategy_version": "0.3.0-research-candidates",
   "status": "disabled_pending_strategy_preregistration_and_integration",
   "market": {
     "market": "XAUUSD_MT5",
@@ -18,7 +18,10 @@
     "broker_calendar_and_market_health_required": true
   },
   "direction": {
-    "allowed": ["long", "short"],
+    "allowed": [
+      "long",
+      "short"
+    ],
     "ambiguous_or_conflicting": "no_trade",
     "m5_rule": "pending_hypothesis_selection"
   },
@@ -48,5 +51,43 @@
     "order_routing_enabled": false,
     "mql5_ea": false,
     "shadow_forward_test_authorized": false
+  },
+  "signal_hypotheses": {
+    "swing_break": {
+      "status": "research_only_not_selected",
+      "swing_confirmation_bars_each_side": 2,
+      "min_m5_body_atr": "0.60",
+      "m5_close_location_outer_fraction": "0.25",
+      "m1_retest_window_bars": 12,
+      "m1_retest_tolerance_atr": "0.20"
+    },
+    "trend_pullback": {
+      "status": "research_only_not_selected",
+      "m5_fast_ema": 20,
+      "m5_slow_ema": 50,
+      "m5_fast_ema_slope_lookback": 3,
+      "m5_structure_confirmation_bars_each_side": 2,
+      "m1_entry_ema": 21,
+      "m1_pullback_depth_atr": "0.20"
+    },
+    "range_expansion": {
+      "status": "research_only_not_selected",
+      "m5_prior_range_lookback": 12,
+      "compression_recent_bars": 6,
+      "compression_baseline_bars": 24,
+      "compression_ratio": "0.75",
+      "breakout_range_atr": "1.20",
+      "breakout_body_atr": "0.70",
+      "m1_retest_window_bars": 12,
+      "m1_retest_tolerance_atr": "0.20"
+    },
+    "shared_provisional_assumptions": {
+      "gross_reward_to_risk": "1.5",
+      "min_net_reward_to_risk": "1.0",
+      "max_hold_minutes": 60,
+      "min_stop_distance_atr": "0.5",
+      "stop_buffer_atr": "0.10",
+      "status": "research_defaults_not_approved"
+    }
   }
 }
