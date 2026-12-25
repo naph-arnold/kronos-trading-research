@@ -12,6 +12,7 @@ import threading
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 from trading.common import Market, ValidationError, to_decimal
 
@@ -72,16 +73,19 @@ class XAUPortfolioRisk:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._ready = False
+        self._session_id = uuid4().hex
         self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=30)
         if self.path != ":memory:":
             self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute(
-            "CREATE TABLE IF NOT EXISTS portfolio (id INTEGER PRIMARY KEY CHECK(id=1), equity TEXT NOT NULL)")
+            "CREATE TABLE IF NOT EXISTS portfolio (id INTEGER PRIMARY KEY CHECK(id=1), equity TEXT NOT NULL, "
+            "active_session TEXT NOT NULL)")
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS positions (position_id TEXT PRIMARY KEY, stop_risk TEXT NOT NULL)")
         self._db.execute(
-            "CREATE TABLE IF NOT EXISTS reservations (reservation_id TEXT PRIMARY KEY, risk_amount TEXT NOT NULL)")
+            "CREATE TABLE IF NOT EXISTS reservations (reservation_id TEXT PRIMARY KEY, risk_amount TEXT NOT NULL, "
+            "session_id TEXT NOT NULL)")
         self._db.execute("CREATE INDEX IF NOT EXISTS idx_xau_reservations_id ON reservations(reservation_id)")
 
     def _transaction(self):
@@ -94,8 +98,9 @@ class XAUPortfolioRisk:
             self._transaction()
             try:
                 self._db.execute(
-                    "INSERT INTO portfolio(id,equity) VALUES(1,?) "
-                    "ON CONFLICT(id) DO UPDATE SET equity=excluded.equity", (str(snapshot.equity),))
+                    "INSERT INTO portfolio(id,equity,active_session) VALUES(1,?,?) "
+                    "ON CONFLICT(id) DO UPDATE SET equity=excluded.equity, active_session=excluded.active_session",
+                    (str(snapshot.equity), self._session_id))
                 self._db.execute("DELETE FROM positions")
                 self._db.executemany(
                     "INSERT INTO positions(position_id,stop_risk) VALUES(?,?)",
@@ -123,11 +128,16 @@ class XAUPortfolioRisk:
                 return ReservationDecision(False, str(exc), zero, zero, 0)
             self._transaction()
             try:
-                row = self._db.execute("SELECT equity FROM portfolio WHERE id=1").fetchone()
+                row = self._db.execute("SELECT equity,active_session FROM portfolio WHERE id=1").fetchone()
                 if row is None:
                     self._db.execute("ROLLBACK")
                     self._ready = False
                     return ReservationDecision(False, "XAUUSD portfolio state missing", zero, zero, 0)
+                if row[1] != self._session_id:
+                    self._db.execute("ROLLBACK")
+                    self._ready = False
+                    return ReservationDecision(False, "XAUUSD coordinator session was superseded; reconcile again",
+                                               zero, zero, 0)
                 equity = Decimal(row[0])
                 open_risk = sum((Decimal(r[0]) for r in self._db.execute(
                     "SELECT stop_risk FROM positions").fetchall()), zero)
@@ -148,7 +158,7 @@ class XAUPortfolioRisk:
                     return ReservationDecision(False, "Aggregate XAUUSD open-risk cap of 1.00% would be exceeded",
                                                zero, total, count + reserved_count)
                 try:
-                    self._db.execute("INSERT INTO reservations VALUES(?,?)", (reservation_id, str(risk)))
+                    self._db.execute("INSERT INTO reservations VALUES(?,?,?)", (reservation_id, str(risk), self._session_id))
                 except sqlite3.IntegrityError:
                     self._db.execute("ROLLBACK")
                     return ReservationDecision(False, "Duplicate reservation ID", zero, total, count)
@@ -164,7 +174,8 @@ class XAUPortfolioRisk:
         with self._lock:
             self._transaction()
             try:
-                cursor = self._db.execute("DELETE FROM reservations WHERE reservation_id=?", (reservation_id,))
+                cursor = self._db.execute("DELETE FROM reservations WHERE reservation_id=? AND session_id=?",
+                                          (reservation_id, self._session_id))
                 self._db.execute("COMMIT")
                 return cursor.rowcount == 1
             except BaseException:
