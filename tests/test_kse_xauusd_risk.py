@@ -131,3 +131,19 @@ def test_new_coordinator_session_fences_previous_process(tmp_path):
     assert second.reserve(reservation_id="new", risk_amount=D("10")).approved
     first.close()
     second.close()
+
+
+def test_invalid_reconciliation_disables_previously_ready_coordinator():
+    risk = coordinator()
+    with pytest.raises(ValidationError):
+        risk.reconcile(XAUPortfolioSnapshot(D("-1"), (), True))
+    decision = risk.reserve(reservation_id="blocked", risk_amount=D("1"))
+    assert not decision.approved
+    assert "not reconciled" in decision.reason
+
+
+def test_reservation_id_cannot_duplicate_open_position_id():
+    risk = coordinator(positions=(XAUPosition("position-1", D("10")),))
+    decision = risk.reserve(reservation_id="position-1", risk_amount=D("1"))
+    assert not decision.approved
+    assert "duplicates an open position" in decision.reason
