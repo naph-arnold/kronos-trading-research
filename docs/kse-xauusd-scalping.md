@@ -110,3 +110,16 @@ No live orders, production credentials, MQL5 EA, production deployment, or forwa
 - Restart requires authoritative reconciliation before new reservations.
 - SMR-1 strategy logic and state remain isolated and unchanged.
 - KSE remains disabled until all integration and validation gates pass.
+
+
+## 8. Simulator event-exit support
+
+The shared MTF research simulator now accepts an optional `direction_events` DataFrame with `time_ns` and `side` columns. Events are sorted and processed causally at the first M1 execution open at or after the event timestamp:
+
+- `side=1`: confirmed bullish M5 direction; close open short research positions.
+- `side=-1`: confirmed bearish M5 direction; close open long research positions.
+- `side=0`: setup invalidation; close all open research positions.
+
+An event exit uses the executable bid/ask side plus the configured slippage allowance. It can close positions even when no new entry candidate occurs at that time. At a shared execution open, event exits are processed before any candidate entry. This event interface is optional and leaves existing strategies on their previous behavior when omitted.
+
+The simulator also exposes an opt-in `AccountRules.allow_same_tag` flag. Its default remains false for backward compatibility. KSE research may set it true to permit multiple same-hypothesis positions, but the normal position-count and aggregate-risk approval checks still apply. This is simulator support only; it does not replace the durable KSE reservation coordinator. KSE remains disabled until the coordinator is integrated into the full paper-position lifecycle and independently tested.
