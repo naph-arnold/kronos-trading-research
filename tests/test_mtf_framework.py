@@ -293,11 +293,13 @@ def test_setup_invalidation_event_closes_position_at_next_execution_open():
 
 def test_same_tag_concurrency_is_opt_in_and_still_risk_limited():
     prices = [(70000, 70020, 69980, 70000)] * 30
-    rows = [cand(1, hold=20), cand(2, hold=20), cand(3, hold=20)]
+    # Wider stops reduce notional/margin while keeping the same 0.5% risk budget.
+    # This isolates the 1% aggregate-risk cap from the venue margin cap.
+    rows = [cand(1, stop=69000.0, hold=20), cand(2, stop=69000.0, hold=20),
+            cand(3, stop=69000.0, hold=20)]
     result = run(rows, prices, rules=AccountRules(max_open_positions=3, allow_same_tag=True))
     assert len(result["trades"]) == 2
-    assert any("Aggregate open risk" in reason or "aggregate" in reason.lower()
-               for reason in result["rejections"])
+    assert any("Aggregate open stop-risk cap reached" in reason for reason in result["rejections"])
 
 
 def test_candidate_conflicting_with_latest_m5_direction_event_is_rejected():
