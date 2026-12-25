@@ -262,3 +262,39 @@ def test_bulk_archive_checksums_microseconds_and_gaps(tmp_path):
     with pytest.raises(ValueError, match="checksum"):
         download("BTCUSDT", "1m", "2025-01", "2025-02", tmp_path / "x.csv",
                  fetch=lambda u: tampered[u.rsplit("/", 1)[1]] if not u.endswith(".CHECKSUM") else fetch(u))
+
+
+def test_direction_events_close_positions_at_next_execution_open():
+    prices = [(70000, 70020, 69980, 70000)] * 20
+    base = flat_frame(prices)
+    signal = pd.DataFrame([cand(1, hold=15)])
+    event_time = (T0 + pd.Timedelta(minutes=4)).value
+    events = pd.DataFrame([{"time_ns": event_time, "side": -1}])
+    result = simulate(signal, base, btc_spec(), AccountRules(), start_ns=0, end_ns=2**62,
+                      direction_events=events)
+    (trade,) = result["trades"]
+    assert trade["exit_reason"] == "opposite_m5_direction"
+    assert trade["closed_ns"] == event_time
+    assert trade["exit"] == pytest.approx(70000 - 0.005 - 10)
+
+
+def test_setup_invalidation_event_closes_position_at_next_execution_open():
+    prices = [(70000, 70020, 69980, 70000)] * 20
+    base = flat_frame(prices)
+    signal = pd.DataFrame([cand(1, hold=15)])
+    event_time = (T0 + pd.Timedelta(minutes=4)).value
+    events = pd.DataFrame([{"time_ns": event_time, "side": 0}])
+    result = simulate(signal, base, btc_spec(), AccountRules(), start_ns=0, end_ns=2**62,
+                      direction_events=events)
+    (trade,) = result["trades"]
+    assert trade["exit_reason"] == "setup_invalidation"
+    assert trade["closed_ns"] == event_time
+
+
+def test_same_tag_concurrency_is_opt_in_and_still_risk_limited():
+    prices = [(70000, 70020, 69980, 70000)] * 30
+    rows = [cand(1, hold=20), cand(2, hold=20), cand(3, hold=20)]
+    result = run(rows, prices, rules=AccountRules(max_open_positions=3, allow_same_tag=True))
+    assert len(result["trades"]) == 2
+    assert any("Aggregate open risk" in reason or "aggregate" in reason.lower()
+               for reason in result["rejections"])
